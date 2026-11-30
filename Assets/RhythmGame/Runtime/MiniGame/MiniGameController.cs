@@ -27,6 +27,8 @@ namespace RhythmGame
         [SerializeField] private Image[] lifeIcons;
         [SerializeField] private GameObject modal;
         [SerializeField] private Text modalTitle, modalBody;
+        private Vector2 bodyAnchor, bodySize;
+        private bool bodyLayoutKnown;
         [SerializeField] private Button primaryButton, menuButton;
         private Button completeButton;
         private bool confirming;
@@ -45,6 +47,7 @@ namespace RhythmGame
         private PadFlashPool flashes;
         private DrumstickHud sticks;
         private long shownRun;
+        private int strikes, exactHits;
         private bool screenTouch, padInput, sticksHeld;
         // Drumsticks follow accurate hits only. A miss, an empty strike or a wrong note closes the clock.
         private double credited, creditFrom;
@@ -121,7 +124,10 @@ namespace RhythmGame
             primaryButton.onClick.AddListener(PrimaryAction);
             menuButton.onClick.AddListener(BackToMenu);
             EnsureCompleteButton();
-            if (stageText != null) stageText.gameObject.SetActive(false);
+
+            if (stageText != null) 
+                stageText.gameObject.SetActive(false);
+
             ShowPrompt();
             GetComponent<MenuTypography>().Apply();
             flashes = PadFlashPool.Create(transform);
@@ -184,7 +190,7 @@ namespace RhythmGame
                 return;
             }
             sticksHeld = false;
-            long running = EarnedSticks(false);
+            long running = exactHits;
             long gain = running - shownRun;
             shownRun = running;
             if (gain > 0) sticks.Award(gain);
@@ -195,9 +201,11 @@ namespace RhythmGame
         {
             double now = Math.Min(Math.Max(0, played), StageTable.ClearSeconds);
             double span = credited;
+
             if (includeOpen && crediting) span += Math.Max(0, now - creditFrom);
             if (span < 0) span = 0;
             if (span > now) span = now;
+
             return span;
         }
 
@@ -240,12 +248,16 @@ namespace RhythmGame
                 creditFrom = at;
                 return;
             }
+
             if (result.Outcome != CueOutcome.Missed && result.Outcome != CueOutcome.EmptyHit && result.Outcome != CueOutcome.ForbiddenHit)
                 return;
+
             if (!crediting) return;
+
             crediting = false;
             creditFrom = at;
             stageWhileMissing = RewardStage;
+
             if (stageWhileMissing < 1) stageWhileMissing = 1;
             if (stageWhileMissing > StageTable.Count) stageWhileMissing = StageTable.Count;
         }
@@ -258,8 +270,7 @@ namespace RhythmGame
             long amount = 0;
             if (PaysSticks)
             {
-                double seconds = CreditedSeconds(true);
-                amount = DrumstickReward.For(seconds, PayStage(seconds, stage), cleared);
+                amount = exactHits;
                 if (sticks != null)
                 {
                     long gain = amount - shownRun;
@@ -279,6 +290,8 @@ namespace RhythmGame
 
         // Where a strike on this pad should flash. Null uses the shared pad layout.
         protected virtual RectTransform FlashTarget(int pad) { return null; }
+        // A game whose blow lands a moment after the key can draw the flash itself, at that moment.
+        protected virtual bool FlashWithJudge { get { return true; } }
 
         protected void FlashPad(int pad, PadFlashPool.Kind kind)
         {
@@ -288,12 +301,54 @@ namespace RhythmGame
             else flashes.Play(PadSpot[pad], kind);
         }
 
+        // The prompt shrinks its three lines into the body box and turns truncation on, which hides the
+        // drumstick line on the result. The result keeps the time line and draws the counted sticks under it.
+        private void FitBody(bool result)
+        {
+            if (modalBody == null) return;
+            if (!bodyLayoutKnown)
+            {
+                RectTransform home = modalBody.rectTransform;
+                bodyAnchor = home.anchoredPosition;
+                bodySize = home.sizeDelta;
+                bodyLayoutKnown = true;
+            }
+
+            RectTransform rect = modalBody.rectTransform;
+            bool readable = modalBody.GetComponent<PixelText>() == null;
+            if (!result)
+            {
+                rect.anchoredPosition = bodyAnchor;
+                rect.sizeDelta = bodySize;
+                if (!readable) return;
+                modalBody.fontSize = MenuTypography.MinReadableSize;
+                modalBody.resizeTextMaxSize = MenuTypography.MinReadableSize;
+                modalBody.resizeTextMinSize = 12;
+                modalBody.resizeTextForBestFit = true;
+                modalBody.verticalOverflow = VerticalWrapMode.Truncate;
+                modalBody.horizontalOverflow = HorizontalWrapMode.Wrap;
+                return;
+            }
+
+            if (readable)
+            {
+                modalBody.resizeTextForBestFit = false;
+                modalBody.fontSize = MenuTypography.MinReadableSize;
+                modalBody.verticalOverflow = VerticalWrapMode.Overflow;
+                modalBody.horizontalOverflow = HorizontalWrapMode.Wrap;
+            }
+            float height = Mathf.Max(bodySize.y, 160f);
+            rect.sizeDelta = new Vector2(bodySize.x, height);
+            rect.anchoredPosition = new Vector2(bodyAnchor.x, bodyAnchor.y - (height - bodySize.y) * .5f);
+        }
+
         private void ShowPrompt()
         {
             State = MiniGameState.Ready;
             played = 0;
             ResetHud();
             modalTitle.text = Strings.T(TitleKey);
+            FitBody(false);
             modalBody.text = string.Join("\n", Array.ConvertAll(PromptKeys, Strings.T));
             int[] pads = PadsFor(1);
             for (int i = 0; i < padDiagram.Length; i++) padDiagram[i].color = Array.IndexOf(pads, i) >= 0 ? Palette.Sun : Palette.Well;
@@ -314,6 +369,7 @@ namespace RhythmGame
         public void StartRound(int seed)
         {
             if (State == MiniGameState.Playing) return;
+
             cues = Generate(seed);
             latency.Refresh();
             offsetSeconds = latency.EffectiveOffsetMs / 1000;
@@ -329,26 +385,32 @@ namespace RhythmGame
             played = 0;
             stageShown = 1;
             shownRun = 0;
+            strikes = 0;
+            exactHits = 0;
             ResetCredit();
             screenTouch = false;
             padInput = false;
             sticksHeld = false;
+
             if (sticks != null)
             {
                 sticks.Awards(true);
                 sticks.Reset(Bank());
             }
+
             ClearField();
             ResetHud();
             anchor = AudioSettings.dspTime + .2;
             State = MiniGameState.Playing;
             StartMusic();
             modalTransition.Hide();
+
             if (completeButton != null)
             {
                 completeButton.gameObject.SetActive(true);
                 completeButton.transform.SetAsLastSibling();
             }
+
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
         }
 
@@ -363,15 +425,19 @@ namespace RhythmGame
                     if (keyboard[PadKeys[pad]].wasPressedThisFrame) { NotePadInput(); PressAt(pad, time); }
                 if (DefaultPad >= 0 && keyboard.spaceKey.wasPressedThisFrame) { NotePadInput(); PressAt(DefaultPad, time); }
             }
+
             if (DefaultPad >= 0 && Gamepad.current != null && Gamepad.current.buttonSouth.wasPressedThisFrame)
             {
                 NotePadInput();
                 PressAt(DefaultPad, time);
             }
+
             AdvanceTo(time);
             if (State != MiniGameState.Playing) return;
+
             PresentCues(time);
             int beat = (int)Math.Floor(time / BeatSeconds);
+
             if (bannerLife <= 0) countdownText.text = time < 0 ? "" : beat < 3 ? (3 - beat).ToString() : beat == 3 ? "GO" : "";
             FadeBanners(beat);
         }
@@ -480,6 +546,7 @@ namespace RhythmGame
                 return;
             }
             OnAcceptedPad(pad);
+            strikes++;
             Judge.Press(pad, songTime);
         }
 
@@ -497,9 +564,12 @@ namespace RhythmGame
             if (reread != null) result = reread;
             // Settling can run ahead of the frame clock (tests, long frames); the run reaches the cue it judged.
             if (result.Cue != null) played = Math.Max(played, Math.Min(result.Cue.Time, ClearAtSeconds));
+
             NoteAccuracy(result);
+            if (result.Outcome == CueOutcome.Hit) exactHits++;
             Score.Add(result);
             ShowOutcome(result);
+
             switch (result.Outcome)
             {
                 case CueOutcome.Hit:
@@ -522,7 +592,7 @@ namespace RhythmGame
                     break;
             }
             RefreshScore(result.Outcome == CueOutcome.Hit);
-            if (result.Outcome == CueOutcome.Hit || result.Outcome == CueOutcome.EmptyHit || result.Outcome == CueOutcome.ForbiddenHit)
+            if (FlashWithJudge && (result.Outcome == CueOutcome.Hit || result.Outcome == CueOutcome.EmptyHit || result.Outcome == CueOutcome.ForbiddenHit))
                 FlashPad(result.Pad, result.Outcome == CueOutcome.Hit && result.Grade == HitGrade.Perfect ? PadFlashPool.Kind.Perfect :
                     result.Outcome == CueOutcome.Hit ? PadFlashPool.Kind.Good : PadFlashPool.Kind.Miss);
             if (Score.IsOver && !DeferGameOver) FinishRound();
@@ -596,8 +666,6 @@ namespace RhythmGame
             }
 
             bool cleared = ClearedRun;
-            string extra = ResultExtra;
-            
             State = MiniGameState.Result;
             music.Stop();
             ClearField();
@@ -609,11 +677,13 @@ namespace RhythmGame
             countdownText.text = judgementText.text = "";
             Result = Settle(RewardStage, cleared);
 
-            // The result names the clear and shows only the time and the drumsticks earned.
+            // Drumsticks count only accurate hits. A miss still counts as a press, but it does not play +1.
             modalTitle.text = Strings.T(cleared ? "minigame.cleared" : GameOverKey);
+            FitBody(true);
             modalBody.text =
                 Strings.T("minigame.time") + Clock(played) + (Result.NewBestTime ? "  " + Strings.T("minigame.new_best") : "") + "\n" +
-                Strings.T("minigame.drumsticks") + Result.Drumsticks.ToString("N0");
+                Strings.T("minigame.drumsticks") + Result.Drumsticks.ToString("N0") + "\n" +
+                exactHits + "/" + strikes;
             padDiagram[0].transform.parent.gameObject.SetActive(false);
             SetButtons(Strings.T("minigame.play_again"));
             modalTransition.Show();

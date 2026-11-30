@@ -82,19 +82,31 @@ namespace RhythmGame
         private bool Claim(int pad)
         {
             if (Judge == null) return false;
+
             double heard = Heard();
             int best = -1;
             double bestTime = double.MaxValue;
+
             for (int i = 0; i < open.Count; i++)
             {
                 Open o = open[i];
                 if (landed.Contains(o.Cue.Index)) continue;
+
                 double good = Window(o.Cue.GoodMs, .17);
                 bool follows = EarlierStrokesLanded(o.Cue);
-                if ((!follows && heard < o.Cue.Time - good) || heard >= o.Until) continue;
-                if (o.Cue.Time < bestTime) { best = i; bestTime = o.Cue.Time; }
+
+                if ((!follows && heard < o.Cue.Time - good) || heard >= o.Until) 
+                    continue;
+
+                if (o.Cue.Time < bestTime) 
+                { 
+                    best = i; 
+                    bestTime = o.Cue.Time; 
+                }
             }
+
             if (best < 0) return false;
+
             Open hit = open[best];
             open.RemoveAt(best);
             Seal(hit.Cue);
@@ -103,12 +115,14 @@ namespace RhythmGame
             double perfect = Window(hit.Cue.PerfectMs, .08);
             double offsetMs = (heard - hit.Cue.Time) * 1000;
             restrike = heard > hit.Cue.Time + .02;
+
             Report(new CueResult
             {
                 Cue = hit.Cue, Pad = pad, Outcome = CueOutcome.Hit,
                 Grade = System.Math.Abs(offsetMs) <= perfect * 1000 ? HitGrade.Perfect : HitGrade.Good,
                 OffsetMs = offsetMs
             });
+
             return true;
         }
 
@@ -117,12 +131,16 @@ namespace RhythmGame
         {
             if (Judge == null) return;
             double heard = Heard();
+
             for (int i = 0; i < open.Count; i++)
             {
                 Open o = open[i];
                 if (heard < o.Until) continue;
+
                 open.RemoveAt(i--);
+
                 if (landed.Contains(o.Cue.Index) || PieceComplete(o.Cue.Variant)) continue;
+
                 Report(new CueResult { Cue = o.Cue, Pad = o.Cue.Pad, Outcome = CueOutcome.Missed, Grade = HitGrade.Miss, OffsetMs = double.NaN });
                 if (State != MiniGameState.Playing) return;
             }
@@ -137,10 +155,12 @@ namespace RhythmGame
         {
             bool miss = result.Outcome == CueOutcome.EmptyHit || result.Outcome == CueOutcome.Missed;
             bool settled = result.Cue != null && (landed.Contains(result.Cue.Index) || PieceComplete(result.Cue.Variant));
+
             if (miss && (result.Outcome == CueOutcome.EmptyHit ? choppedThisFrame : settled))
             {
                 return new CueResult { Cue = result.Cue, Pad = result.Pad, Outcome = CueOutcome.ForbiddenAvoided, Grade = HitGrade.Perfect, OffsetMs = double.NaN };
             }
+
             return result;
         }
 
@@ -162,6 +182,7 @@ namespace RhythmGame
                 // The shared judge's short window was calling a good downswing a miss. Wood scores the chop itself.
                 if (Judge != null) Judge.Abandon(c => c == cue);
             }
+
             if (cue.Variant != pieceId)
             {
                 pieceId = cue.Variant;

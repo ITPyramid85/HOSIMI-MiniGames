@@ -61,6 +61,25 @@ namespace RhythmGame
 
         public RectTransform Mallet { get { return mallet; } }
 
+        // The strike flash sits on the head. The mallet pivots at the handle, so its centre is the shaft.
+        private RectTransform malletHead;
+        public RectTransform MalletHead
+        {
+            get
+            {
+                if (mallet == null) return null;
+                if (malletHead != null) return malletHead;
+                var mark = new GameObject("MalletHead", typeof(RectTransform));
+                malletHead = mark.GetComponent<RectTransform>();
+                malletHead.SetParent(mallet, false);
+                malletHead.anchorMin = malletHead.anchorMax = new Vector2(.5f, 1f);
+                malletHead.pivot = new Vector2(.5f, .5f);
+                malletHead.anchoredPosition = Vector2.zero;
+                malletHead.sizeDelta = Vector2.zero;
+                return malletHead;
+            }
+        }
+
         // Every accepted strike swings the mallet, whatever the judge then makes of it.
         public void SwingMallet() { Swing(); }
 
@@ -315,6 +334,9 @@ namespace RhythmGame
             celebrate = StartCoroutine(Dance());
         }
 
+        // The head has reached the cake. The strike flash waits for this, so it is not drawn up in the air.
+        public event Action Landed;
+
         private void Swing()
         {
             if (swing != null) StopCoroutine(swing);
@@ -324,6 +346,7 @@ namespace RhythmGame
         private IEnumerator SwingRoutine()
         {
             yield return PixelTween.Run(.06f, t => mallet.localEulerAngles = new Vector3(0, 0, Mathf.Lerp(malletRest, malletStrike, t)));
+            if (Landed != null) Landed();
             yield return PixelTween.Run(.18f, t => mallet.localEulerAngles = new Vector3(0, 0, Mathf.Lerp(malletStrike, malletRest, PixelTween.OutCubic(t))));
             swing = null;
         }

@@ -17,6 +17,12 @@ namespace RhythmGame
         }
         protected override string GameOverKey { get { return "whack.the_moles_win_again"; } }
         protected override double Bpm { get { return WhackAMoleChart.Bpm; } }
+        // Two and a half minutes, then the result. The shared clock would print STAGE 2 at 45s; this game never does.
+        protected override double ClearAtSeconds { get { return WhackAMoleChart.RunSeconds; } }
+        protected override int DisplayStage { get { return 1; } }
+        protected override int RecordedStage { get { return 1; } }
+        protected override int RewardStage { get { return 1; } }
+        protected override double StageProgress { get { return System.Math.Min(1, PlayedSeconds / ClearAtSeconds); } }
         // The mole is on screen for the whole second it can be hit, starting as that window opens.
         protected override double LeadSeconds { get { return WhackAMoleChart.ShowSeconds * .5; } }
         protected override int[] PadsFor(int stage) { return WhackAMoleChart.Pads(stage); }

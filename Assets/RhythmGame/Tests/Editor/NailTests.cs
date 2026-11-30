@@ -21,15 +21,20 @@ namespace RhythmGame.Tests
             int nails = cues.Select(c => c.Variant).Distinct().Count();
             Assert.Greater(nails, NailChart.NailCount, "Nails keep coming past the first five.");
             Assert.IsTrue(cues.All(c => c.Pad == NailChart.Pad));
-            Assert.IsTrue(cues.All(c => c.Time < NailChart.RunSeconds), "Every nail is inside the two minutes.");
-            Assert.Greater(cues[cues.Count - 1].Time, NailChart.RunSeconds - 5, "Nails come right up to the end.");
+            Assert.IsTrue(cues.All(c => c.Time < NailChart.RunSeconds), "Every nail is inside the two and a half minutes.");
+            Assert.Greater(cues[cues.Count - 1].Time, NailChart.RunSeconds - 2, "A nail still comes out in the last two seconds.");
+            double early = cues[1].Time - cues[0].Time;
+            double late = cues[cues.Count - 1].Time - cues[cues.Count - 2].Time;
+            Assert.AreEqual(NailChart.BeatSeconds * 3, early, 1e-6, "The first minute and a half stays at the slow step.");
+            Assert.Less(late, early, "After 1:30 the nails come a little sooner.");
+            Assert.Greater(late, NailChart.BeatSeconds * 2.4, "The late step is only a little faster.");
             Stage stage1 = StageTable.Get(1);
             Assert.IsTrue(cues.All(c => c.PerfectMs == stage1.PerfectMs && c.GoodMs == stage1.GoodMs), "The nail run never enters stage 2.");
             for (int nail = 0; nail < nails; nail++)
                 Assert.AreEqual(NailChart.Hits, cues.Count(c => c.Variant == nail), "Nail " + nail);
-            Assert.AreEqual(2, NailChart.ChairAt);
-            Assert.AreEqual(3, NailChart.DeskAt);
-            Assert.AreEqual(5, NailChart.HouseAt);
+            Assert.AreEqual(10, NailChart.ChairAt);
+            Assert.AreEqual(30, NailChart.DeskAt);
+            Assert.AreEqual(90, NailChart.HouseAt);
         }
 
         [Test]

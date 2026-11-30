@@ -180,13 +180,9 @@ namespace RhythmGame.Tests
             {
                 Stage stage = StageTable.At(cue.Time);
                 double good = stage.GoodMs, perfect = stage.PerfectMs;
-                if (game == "whack") good = WhackAMoleChart.ShowSeconds * 500;
+                if (game == "whack") { good = WhackAMoleChart.ShowSeconds * 500; perfect = StageTable.Get(1).PerfectMs; }
                 if (game == "mochi")
-                {
-                    Stage mochi = MochiChart.StageAt(cue.Time);
-                    good = mochi.GoodMs;
-                    perfect = mochi.PerfectMs;
-                }
+                    MochiChart.WindowAt(cue.Time, out perfect, out good);
                 Assert.AreEqual(good, cue.GoodMs, game + ": stage windows");
                 Assert.AreEqual(perfect, cue.PerfectMs);
             }
@@ -211,17 +207,19 @@ namespace RhythmGame.Tests
         }
 
         [Test]
-        public void WhackWidensThePadsAndAddsTwistsAsStagesRise()
+        public void WhackStaysOnTheFirstThreeHolesForTwoMinutes()
         {
             List<BeatCue> cues = WhackAMoleChart.Generate(7);
-            List<BeatCue> early = cues.Where(c => c.Time < StageTable.Get(3).StartSeconds).ToList();
-            List<BeatCue> late = cues.Where(c => c.Time >= StageTable.Get(6).StartSeconds).ToList();
-            CollectionAssert.IsSubsetOf(early.Select(c => c.Pad).Distinct(), new[] { 5, 6, 7 });
-            Assert.IsFalse(cues.Any(c => c.Kind == CueKind.Forbidden && c.Time < StageTable.Get(4).StartSeconds), "No flower moles before stage 4.");
-            Assert.AreEqual(8, late.Select(c => c.Pad).Distinct().Count());
-            Assert.IsTrue(late.Any(c => c.Kind == CueKind.Forbidden));
-            Assert.IsTrue(late.Any(c => c.Variant > 0), "Disguises appear from stage 6.");
-            Assert.Greater(cues.Count(c => c.Time >= 420), cues.Count(c => c.Time < 60) * 1.5, "Much denser by stage 10.");
+            Assert.IsTrue(cues.All(c => c.Time < WhackAMoleChart.RunSeconds), "Every mole is inside the two and a half minutes.");
+            Assert.Greater(cues[cues.Count - 1].Time, WhackAMoleChart.RunSeconds - 5, "Moles keep coming to the end.");
+            double early = cues[1].Time - cues[0].Time;
+            double late = cues[cues.Count - 1].Time - cues[cues.Count - 2].Time;
+            Assert.AreEqual(WhackAMoleChart.BeatSeconds * 3, early, 1e-6, "The first minute and a half stays at the slow step.");
+            Assert.Less(late, early, "After 1:30 the moles come a little sooner.");
+            Assert.Greater(late, WhackAMoleChart.BeatSeconds * 2.4, "The late step is only a little faster.");
+            CollectionAssert.IsSubsetOf(cues.Select(c => c.Pad).Distinct(), new[] { 5, 6, 7 });
+            Assert.IsFalse(cues.Any(c => c.Kind == CueKind.Forbidden), "No flower moles on this run.");
+            Assert.IsFalse(cues.Any(c => c.Variant > 0), "No disguises on this run.");
         }
 
         [TestCase(3)] [TestCase(11)]
@@ -231,9 +229,11 @@ namespace RhythmGame.Tests
             Assert.IsTrue(cues.All(c => c.Pad == MochiChart.Pad), "Tom 3 only (plan §4-01).");
             CollectionAssert.AreEqual(new[] { MochiChart.Pad }, MochiChart.Pads(1));
             for (int i = 1; i < cues.Count; i++)
-                Assert.GreaterOrEqual(cues[i].Time - cues[i - 1].Time, MochiChart.BeatSeconds / 2 - 1e-9, "At least half a beat apart.");
-            Assert.IsTrue(cues.All(c => c.Time < MochiChart.RunSeconds), "The run ends at 8 minutes.");
-            Assert.IsFalse(cues.Any(c => c.Kind == CueKind.Forbidden && c.Time < MochiChart.StageOf(6).StartSeconds), "No feints before level 6.");
+                Assert.GreaterOrEqual(cues[i].Time - cues[i - 1].Time, MochiChart.BeatSeconds * 3, "Lifts stay far enough apart to press.");
+            Assert.IsTrue(cues.All(c => c.Time < MochiChart.RunSeconds), "The run ends with level 1.");
+            Assert.Greater(cues[0].GoodMs, cues[cues.Count - 1].GoodMs, "The lift window tightens a little as grandma speeds up.");
+            Assert.Greater(cues[cues.Count - 1].GoodMs, MochiChart.StageOf(4).GoodMs, "The window stays wide enough to hit.");
+            Assert.IsFalse(cues.Any(c => c.Kind == CueKind.Forbidden), "This run has no feints.");
             AssertPlayable(cues, "mochi");
         }
 
@@ -247,8 +247,9 @@ namespace RhythmGame.Tests
             Assert.Greater(MochiChart.JudgementOpens, 5 * MochiChart.BeatSeconds, "Both listen beats begin before the window opens.");
             Assert.GreaterOrEqual(MochiChart.StageOf(1).GoodMs, 900, "Level 1 counts a strike through the whole slow lift.");
             Assert.AreEqual(1, MochiChart.StageAt(0).Number);
-            Assert.AreEqual(10, MochiChart.StageAt(MochiChart.RunSeconds - .01).Number);
-            Assert.AreEqual(StageTable.ClearSeconds, MochiChart.RunSeconds, "Eight minutes, then the clear dialog.");
+            Assert.AreEqual(1, MochiChart.StageAt(MochiChart.RunSeconds - .01).Number, "The playable run never reaches level 2.");
+            Assert.AreEqual(MochiChart.LevelOneSeconds, MochiChart.RunSeconds, "Level 1 ends and the result dialog opens.");
+            Assert.AreEqual(10, MochiChart.StageAt(MochiChart.StageOf(10).StartSeconds).Number);
             Assert.Greater(MochiChart.StageOf(1).GoodMs, StageTable.Get(1).GoodMs);
             Assert.Greater(MochiChart.StageOf(1).PerfectMs, StageTable.Get(1).PerfectMs);
             for (int n = 2; n <= 10; n++)
@@ -266,22 +267,24 @@ namespace RhythmGame.Tests
                 if (cue.Time >= levelOneEnd) break;
                 Assert.GreaterOrEqual(cue.Time, MochiChart.FirstCue);
             }
-            for (int i = 1; i < cues.Count; i++)
-            {
-                if (cues[i].Time >= levelOneEnd) break;
-                Assert.GreaterOrEqual(cues[i].Time - cues[i - 1].Time, MochiChart.BeatSeconds * 4 - 1e-9, "Level 1 stays at least two seconds apart.");
-            }
+            Assert.GreaterOrEqual(cues[1].Time - cues[0].Time, MochiChart.BeatSeconds * 4 - 1e-9, "The first lift stays at least two seconds after the opening one.");
+            Assert.Greater(cues[cues.Count - 1].GoodMs, MochiChart.StageOf(3).GoodMs, "The last lift is only a little quicker than the first.");
         }
 
         [Test]
-        public void MochiLastsEightMinutes()
+        public void MochiEndsWhenLevelOneEnds()
         {
             for (int seed = 0; seed < 5; seed++)
             {
                 List<BeatCue> cues = MochiChart.Generate(seed);
-                Assert.Greater(cues.Count, 100, "Eight minutes is a long run of cakes.");
+                Assert.Greater(cues.Count, 40, "Level 1 is a full run of cakes.");
                 Assert.Less(cues[cues.Count - 1].Time, MochiChart.RunSeconds);
                 Assert.Greater(cues[cues.Count - 1].Time, MochiChart.RunSeconds - 5);
+                Assert.IsFalse(cues.Any(c => c.Time >= MochiChart.StageOf(2).StartSeconds), "No cue belongs to level 2.");
+                double firstGap = cues[1].Time - cues[0].Time;
+                double lastGap = cues[cues.Count - 1].Time - cues[cues.Count - 2].Time;
+                Assert.Greater(lastGap, MochiChart.BeatSeconds * 3, "The last lifts still leave time to press.");
+                Assert.Less(System.Math.Abs(firstGap - lastGap), MochiChart.BeatSeconds * 2, "The pace rises only a little.");
             }
         }
     }

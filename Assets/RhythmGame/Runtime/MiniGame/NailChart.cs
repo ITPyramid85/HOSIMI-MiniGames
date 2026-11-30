@@ -3,12 +3,13 @@ using System.Collections.Generic;
 
 namespace RhythmGame
 {
-    // Nails keep coming for two minutes, one strike each, all on stage 1. One miss bends that nail; the next still comes.
-    // Two seated light the chair, three the desk, and five the house. The two minutes then end the run.
+    // Nails keep coming for 2:30, one strike each, all on stage 1. One miss bends that nail; the next still comes.
+    // After 1:30 the gaps shorten only a little. Ten accurate nails light the chair, thirty the desk, and ninety the house.
     public static class NailChart
     {
-        public const double Bpm = 120, FirstCue = 2, RunSeconds = 120;
-        public const int Pad = 6, NailCount = 5, Hits = 1, ChairAt = 2, DeskAt = 3, HouseAt = 5;
+        public const double Bpm = 120, FirstCue = 2, RunSeconds = 150;
+        public const double QuickenAfter = 90;
+        public const int Pad = 6, NailCount = 5, Hits = 1, ChairAt = 10, DeskAt = 30, HouseAt = 90;
         public const int RecoverBeats = 4;
         public enum Piece { Chair, Desk, House }
 
@@ -21,19 +22,31 @@ namespace RhythmGame
             var cues = new List<BeatCue>();
             double beat = BeatSeconds;
             double time = FirstCue;
-            double gap = 2 * beat;
-            double last = RunSeconds - 2;
-            for (int nail = 0; time <= last; nail++)
+            // A nail whose beat is still inside the 2:30 can appear. Stopping two seconds early left a blank ending.
+            double last = RunSeconds;
+            for (int nail = 0; time < last; nail++)
             {
                 for (int h = 0; h < Hits; h++)
                 {
                     Stage window = StageTable.Get(1);
                     cues.Add(new BeatCue { Index = cues.Count, Time = time, Pad = Pad, Variant = nail, PerfectMs = window.PerfectMs, GoodMs = window.GoodMs });
-                    time += gap;
+                    time += beat * GapBeats(time);
                 }
                 time += beat;
             }
             return cues;
+        }
+
+        // Two beats between strikes until 1:30, then a short ease toward one and a half beats.
+        private static double GapBeats(double time)
+        {
+            const double slow = 2, fast = 1.5;
+            if (time < QuickenAfter) return slow;
+            double span = RunSeconds - QuickenAfter;
+            double u = span <= 0 ? 1 : (time - QuickenAfter) / span;
+            if (u < 0) u = 0;
+            if (u > 1) u = 1;
+            return slow + (fast - slow) * u;
         }
 
         // The next nail is the next variant, not a leftover hit of a nail that already bent.

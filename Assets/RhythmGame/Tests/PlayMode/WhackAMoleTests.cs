@@ -77,19 +77,20 @@ namespace RhythmGame.Tests
             game.StartRound(3);
             double offset = AudioLatencyMonitor.EnsureInstance().EffectiveOffsetMs / 1000;
             long before = GameManager.Instance.Data.Player.coins;
+            int presses = 0;
             foreach (BeatCue cue in game.Judge.Cues.ToArray())
-                if (cue.Kind != CueKind.Forbidden) game.PressAt(cue.Pad, cue.Time + offset);
-            game.AdvanceTo(StageTable.ClearSeconds + 1);
-            Assert.AreEqual(MiniGameState.Result, game.State, "Surviving to the end of stage 10 finishes the run.");
+                if (cue.Kind != CueKind.Forbidden) { game.PressAt(cue.Pad, cue.Time + offset); presses++; }
+            game.AdvanceTo(WhackAMoleChart.RunSeconds + 1);
+            Assert.AreEqual(MiniGameState.Result, game.State, "Surviving the two minutes finishes the run.");
             Assert.IsTrue(game.Result.Cleared);
-            Assert.AreEqual(10, game.Result.Stage);
-            Assert.AreEqual(DrumstickReward.For(StageTable.ClearSeconds, 10, true), game.Result.Drumsticks);
+            Assert.AreEqual(1, game.Result.Stage);
+            Assert.AreEqual(presses, game.Result.Drumsticks);
             Assert.AreEqual(before + game.Result.Drumsticks, GameManager.Instance.Data.Player.coins, "Paid into the shared balance.");
-            Assert.AreEqual(10, GameManager.Instance.Data.Player.FindMiniGame(game.GameId).bestStage);
+            Assert.AreEqual(1, GameManager.Instance.Data.Player.FindMiniGame(game.GameId).bestStage);
             string body = game.transform.Find("Modal/Card/Body").GetComponent<Text>().text;
-            StringAssert.Contains("8:00", body, "Result: time played,");
-            StringAssert.Contains("10", body, "stage reached");
+            StringAssert.Contains("2:30", body, "Result: time played,");
             StringAssert.Contains(game.Result.Drumsticks.ToString("N0"), body, "and drumsticks (client reply v5 §1-3).");
+            StringAssert.Contains(presses + "/" + presses, body, "Exact hits over presses.");
             yield return new WaitForSecondsRealtime(1f);
             GameSceneTests.Capture("whack-result-preview.png");
 

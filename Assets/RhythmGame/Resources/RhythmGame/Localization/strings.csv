@@ -232,14 +232,14 @@ nails.bend,弯了！,Bent!,휘었다!,曲がった！
 nails.chair,椅子,Chair,의자,椅子
 nails.desk,桌子,Desk,책상,机
 nails.house,房子,House,집,家
-nails.reward_chair,两根钉好了。椅子完成。,Two nails are in. The chair is done.,못 두 개를 맞혀 의자가 되었습니다.,くぎを二本打って椅子ができた。
-nails.reward_desk,三根钉好了。桌子完成。,Three nails are in. The desk is done.,못 세 개를 맞혀 책상이 되었습니다.,くぎを三本打って机ができた。
-nails.reward_house,五根钉好了。房子完成。,Five nails are in. The house is done.,못 다섯 개를 맞혀 집이 되었습니다.,くぎを五本打って家ができた。
+nails.reward_chair,钉准十根。椅子出现。,Ten accurate nails. The chair appears.,못 열 개를 맞혀 의자가 나왔습니다.,くぎを十本打って椅子が出た。
+nails.reward_desk,钉准三十根。桌子出现。,Thirty accurate nails. The desk appears.,못 서른 개를 맞혀 책상이 나왔습니다.,くぎを三十本打って机が出た。
+nails.reward_house,钉准九十根。房子出现。,Ninety accurate nails. The house appears.,못 아흔 개를 맞혀 집이 나왔습니다.,くぎを九十本打って家が出た。
 nails.landed,钉中 ,Hit ,맞힌 개수 ,当たった本数 
 nails.lose,钉子弯了，再来！,The nail bent. Again!,못이 휘었어요. 다시!,くぎが曲がった。もう一回！
 nails.played,时间 ,Time ,플레이 시간 ,時間 
 nails.swung,敲击 ,Strikes ,때린 횟수 ,たたいた回数 
-nails.prompt_twist,"钉好两根是椅子，三根是桌子，五根是房子。打歪一根就弯，下一根还会出来。","Two seated nails make a chair, three a desk, five a house. A bent nail is followed by the next.","두 개를 완성하면 의자, 세 개면 책상, 다섯 개면 집입니다. 휘어도 다음 못이 나옵니다.","二本で椅子、三本で机、五本で家。曲がっても次のくぎが出る。"
+nails.prompt_twist,"钉准十根以上出椅子，三十根以上出桌子，九十根以上出房子。打歪一根就弯，下一根还会出来。","Ten accurate nails show the chair. Thirty show the desk. Ninety show the house. A bent nail is followed by the next.","열 개 이상 정확히 맞히면 의자, 서른 개 이상이면 책상, 아흔 개 이상이면 집이 나옵니다. 휘어도 다음 못이 나옵니다.","十本以上で椅子、三十本以上で机、九十本以上で家。曲がっても次のくぎが出る。"
 nails.prompt_what,把五根钉子按拍子敲进木板。每根敲一下就钉好了。,"Drive five nails on the beat. One hit seats a nail.",정박에 맞춰 못 다섯 개를 박으세요. 한 못은 한 번입니다.,五本のくぎを拍に合わせて打つ。一本は一回。
 nails.prompt_when,锤子落下的那一拍敲 7 号鼓垫。打歪了，下一根马上出来。,Strike pad 7 as the hammer falls. Miss, and the next nail comes out.,망치가 내려오는 박에 7번 패드를 치세요. 빗나가면 다음 못이 나옵니다.,ハンマーが下りる拍に7番。外すと次のくぎが出る。
 nails.remaining,剩余次数,Remaining,남은 횟수,残り

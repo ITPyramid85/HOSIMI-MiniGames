@@ -4,9 +4,9 @@ using UnityEngine;
 
 namespace RhythmGame
 {
-    // Nails for two minutes, one strike each, with no stage change. A bent nail is followed by the next one.
-    // Two seated light the chair, three the desk, and five the house.
-    // Lasting the two minutes clears; losing the hearts fails. Either way the result dialog opens.
+    // Nails for 2:30, one strike each, with no stage change. A bent nail is followed by the next one.
+    // Ten accurate nails light the chair, thirty the desk, and ninety the house.
+    // Lasting the two and a half minutes clears; losing the hearts fails. Either way the result dialog opens.
     public sealed class DrivingNailController : MiniGameController
     {
         [SerializeField] private DrivingNailView view;
@@ -25,7 +25,7 @@ namespace RhythmGame
         protected override bool AcceptsPad(int pad) { return pad == NailChart.Pad; }
         protected override int[] PadsFor(int stage) { return NailChart.Pads(stage); }
         protected override double ClearAtSeconds { get { return NailChart.RunSeconds; } }
-        // The shared clock would print STAGE 2 at 45s and keep going. This game stays on one stage and ends at two minutes.
+        // The shared clock would print STAGE 2 at 45s and keep going. This game stays on one stage and ends at 2:30.
         protected override int DisplayStage { get { return 1; } }
         protected override int RecordedStage { get { return 1; } }
         protected override int RewardStage { get { return 1; } }

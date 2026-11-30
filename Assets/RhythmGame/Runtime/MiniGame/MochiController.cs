@@ -3,13 +3,13 @@ using UnityEngine;
 
 namespace RhythmGame
     {
-    // Rice-cake pounding. Grandma flips the cake on the beat. Level 1 is slow and the window is wide.
-    // After GO, two beats are only for listening; the first flip is the third beat. Gaps then shorten
-    // down to a half beat, so the flip you see is the flip you strike.
+    // Rice-cake pounding. Grandma flips the cake on the beat. The first lift is slow, and later lifts
+    // come only a little sooner. After GO, two beats are only for listening; the first flip is the third beat.
     public sealed class MochiController : MiniGameController
     {
         [SerializeField] private MochiView view;
-        private bool missedThisPress;
+        private bool missedThisPress, flashWaiting;
+        private PadFlashPool.Kind flashKind;
 
         public override string GameId { get { return "mochi"; } }
         protected override string TitleKey { get { return "mochi.title"; } }
@@ -18,9 +18,13 @@ namespace RhythmGame
         protected override double Bpm { get { return MochiChart.Bpm; } }
         // The hand travels for as long as level 1 will still count the strike, so the lift itself is the window.
         protected override double LeadSeconds { get { return MochiChart.StageOf(1).GoodMs / 1000.0; } }
-        protected override int DisplayStage { get { return MochiChart.StageAt(PlayedSeconds).Number; } }
-        protected override double StageProgress { get { return MochiChart.ProgressIn(PlayedSeconds); } }
-        protected override int RewardStage { get { return MochiChart.StageAt(PlayedSeconds).Number; } }        protected override bool ScoresAt(double songTime) { return songTime + 1e-9 >= MochiChart.JudgementOpens; }
+        // Level 1 lasts 2:30, then the result. The banner would print STAGE 2 at that moment; this game never does.
+        protected override double ClearAtSeconds { get { return MochiChart.RunSeconds; } }
+        protected override int DisplayStage { get { return 1; } }
+        protected override int RecordedStage { get { return 1; } }
+        protected override int RewardStage { get { return 1; } }
+        protected override double StageProgress { get { return System.Math.Min(1, PlayedSeconds / ClearAtSeconds); } }
+        protected override bool ScoresAt(double songTime) { return songTime + 1e-9 >= MochiChart.JudgementOpens; }
         protected override double LeadFor(BeatCue cue)
         {
             if (cue == null) return LeadSeconds;
@@ -35,7 +39,8 @@ namespace RhythmGame
             return lead < .2 ? .2 : lead;
         }
         protected override int DefaultPad { get { return MochiChart.Pad; } }
-        protected override RectTransform FlashTarget(int pad) { return view != null ? view.Mallet : null; }
+        protected override RectTransform FlashTarget(int pad) { return view != null ? view.MalletHead : null; }
+        protected override bool FlashWithJudge { get { return false; } }
         protected override bool AcceptsPad(int pad) { return pad == MochiChart.Pad; }
         protected override int[] PadsFor(int stage) { return MochiChart.Pads(stage); }
         protected override List<BeatCue> Generate(int seed) { return MochiChart.Generate(seed); }
@@ -43,7 +48,16 @@ namespace RhythmGame
         protected override void Awake()
         {
             view.Pressed += OnFieldTapped;
+            view.Landed += OnMalletLanded;
             base.Awake();
+        }
+
+        // The head is on the cake now. That is where this blow's flash belongs.
+        private void OnMalletLanded()
+        {
+            if (!flashWaiting) return;
+            flashWaiting = false;
+            FlashPad(MochiChart.Pad, flashKind);
         }
 
         private void OnFieldTapped() { NoteScreenTouch(); Press(MochiChart.Pad); }
@@ -62,10 +76,7 @@ namespace RhythmGame
             return grade == HitGrade.Perfect ? "Perfect!" : "Good!";
         }
 
-        protected override string ComboLabel(int combo)
-        {
-            return combo > 1 ? "Combo " + combo : "";
-        }
+        protected override string ComboLabel(int combo) { return ""; }
 
         protected override void ShowOutcome(CueResult result)
         {
@@ -76,23 +87,34 @@ namespace RhythmGame
                     bool rainbow = result.Cue.Kind == CueKind.Bonus || (result.Grade == HitGrade.Perfect && Score.Combo >= 12);
                     if (rainbow) GameManager.EnsureInstance().Data.DiscoverMochi("rainbow");
                     view.Strike(result.Grade == HitGrade.Perfect, rainbow);
+                    NoteFlash(result.Grade == HitGrade.Perfect ? PadFlashPool.Kind.Perfect : PadFlashPool.Kind.Good);
                     break;
                 case CueOutcome.Missed:
                     missedThisPress = true;
                     view.TooLate(Strings.T("mochi.too_slow"));
                     break;
-                case CueOutcome.ForbiddenHit: view.HandHit(Strings.T("mochi.ouch")); break;
+                case CueOutcome.ForbiddenHit:
+                    view.HandHit(Strings.T("mochi.ouch"));
+                    NoteFlash(PadFlashPool.Kind.Miss);
+                    break;
                 case CueOutcome.ForbiddenAvoided: view.FeintAvoided(); break;
                 case CueOutcome.EmptyHit:
                     // A late press closes the flip first, then lands as an empty hit. That is still late.
                     // The cake hits the ceiling only when this swing is early for a flip already reaching in.
                     // A swing with no cake in play leaves it in the mortar.
+                    NoteFlash(PadFlashPool.Kind.Miss);
                     double offset = NearestCueOffset(MochiChart.Pad);
                     bool flipping = !double.IsNaN(offset) && offset < 0 && offset >= -LeadSeconds;
                     if (!missedThisPress && flipping) view.TooEarly(Strings.T("mochi.splat"));
                     else if (missedThisPress || (!double.IsNaN(offset) && offset >= 0)) view.TooLate(Strings.T("mochi.too_slow"));
                     break;
             }
+        }
+
+        private void NoteFlash(PadFlashPool.Kind kind)
+        {
+            flashKind = kind;
+            flashWaiting = true;
         }
 
         protected override void ClearField()
@@ -115,7 +137,11 @@ namespace RhythmGame
         protected override void OnDestroy()
         {
             base.OnDestroy();
-            if (view != null) view.Pressed -= OnFieldTapped;
+            if (view != null)
+            {
+                view.Pressed -= OnFieldTapped;
+                view.Landed -= OnMalletLanded;
+            }
         }
     }
 }
