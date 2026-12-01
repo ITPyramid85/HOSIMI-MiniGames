@@ -23,7 +23,7 @@ namespace RhythmGame.Tests
             Assert.AreEqual(FabricChart.LeftPad, cues[0].Pad, "The first blow is the left club, pad 4.");
             Assert.AreEqual(FabricChart.RightPad, cues[1].Pad, "The next blow is the right club, pad 5.");
             Stage window = StageTable.Get(1);
-            Assert.IsTrue(cues.TrueForAll(c => c.Time < FabricChart.RunSeconds), "Every blow is inside the two minutes.");
+            Assert.IsTrue(cues.TrueForAll(c => c.Time < FabricChart.RunSeconds), "Every blow is inside the two and a half minutes.");
             Assert.Greater(cues[cues.Count - 1].Time, FabricChart.RunSeconds - 5, "Blows keep coming to the end.");
             for (int i = 1; i < cues.Count; i++)
             {

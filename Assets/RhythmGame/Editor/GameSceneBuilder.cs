@@ -95,8 +95,7 @@ namespace RhythmGame.Editor
                 "music", music, "effects", sfx, "tapSound", Sound("click_001"),
                 "missSound", Sound("error_001"));
             ConfigureButtonArea(controller, track);
-            var events = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-            events.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
+            MiniGameSceneBuilder.AddEventSystem();
             EditorSceneManager.SaveScene(scene, ScenePath);
             var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
             if (!scenes.Exists(s => s.path == ScenePath)) scenes.Add(new EditorBuildSettingsScene(ScenePath, true));

@@ -5,7 +5,7 @@ namespace RhythmGame
 {
     // Game 4. Logs ride the belt and are split on the beat they stop. A thick log takes the next
     // beat as well. Watermelons pay a bonus. A stone costs half a heart and the axe stays put.
-    // The run lasts two minutes with no stage change, or ends sooner when the hearts are gone.
+    // The run lasts two and a half minutes with no stage change, or ends sooner when the hearts are gone.
     public sealed class WoodController : MiniGameController
     {
         // A piece sits on the board under the blade for a while after its beat. A chop that lands on it
@@ -26,13 +26,18 @@ namespace RhythmGame
         protected override string[] PromptKeys { get { return new[] { "wood.prompt_what", "wood.prompt_when", "wood.prompt_twist" }; } }
         protected override string GameOverKey { get { return "wood.lose"; } }
         protected override double Bpm { get { return WoodChart.Bpm; } }
-        // Each piece rides the whole belt in three beats. That ride must not outlast WoodChart.GapBeats.
-        protected override double LeadSeconds { get { return BeatSeconds * 3; } }
+        // Each piece rides the belt in the same gap that follows it, so a slightly quicker ending
+        // still hands the next log over as the last one leaves the board.
+        protected override double LeadSeconds { get { return BeatSeconds * WoodChart.GapBeats; } }
+        protected override double LeadFor(BeatCue cue)
+        {
+            return cue == null ? LeadSeconds : BeatSeconds * WoodChart.GapAt(cue.Time);
+        }
         protected override int DefaultPad { get { return WoodChart.Pad; } }
         protected override RectTransform FlashTarget(int pad) { return view != null ? view.StrikePoint : null; }
         protected override bool AcceptsPad(int pad) { return pad == WoodChart.Pad; }
         protected override int[] PadsFor(int stage) { return WoodChart.Pads(stage); }
-        // Two minutes, then the result. The shared clock would print STAGE 2 at 45s; this game never does.
+        // Two and a half minutes, then the result. The shared clock would print STAGE 2 at 45s; this game never does.
         protected override double ClearAtSeconds { get { return WoodChart.RunSeconds; } }
         protected override int DisplayStage { get { return 1; } }
         protected override int RecordedStage { get { return 1; } }
@@ -77,8 +82,8 @@ namespace RhythmGame
             if (pad == WoodChart.Pad) Claim(pad);
         }
 
-        // The earliest stroke still on the board takes the chop. A thick log's first beat used to
-        // close early and hand that chop to the second beat, then the first beat came back as a miss.
+        // The earliest stroke still on the board takes the chop. Both beats of a thick log stay open
+        // until the log leaves, so one accurate chop cannot also be scored as a miss.
         private bool Claim(int pad)
         {
             if (Judge == null) return false;
@@ -139,7 +144,7 @@ namespace RhythmGame
 
                 open.RemoveAt(i--);
 
-                if (landed.Contains(o.Cue.Index) || PieceComplete(o.Cue.Variant)) continue;
+                if (landed.Contains(o.Cue.Index) || PieceComplete(o.Cue.Variant) || AnyStrokeLanded(o.Cue.Variant)) continue;
 
                 Report(new CueResult { Cue = o.Cue, Pad = o.Cue.Pad, Outcome = CueOutcome.Missed, Grade = HitGrade.Miss, OffsetMs = double.NaN });
                 if (State != MiniGameState.Playing) return;
@@ -149,14 +154,12 @@ namespace RhythmGame
         private double Heard() { return SongTime - heardOffset; }
         private static double Window(double milliseconds, double fallback) { return (milliseconds > 0 ? milliseconds : fallback * 1000) / 1000; }
 
-        // A chop this frame already has its grade. The empty strike behind it, and a miss of a log
-        // whose strokes have all landed, must not replace that grade or take a heart.
+        // A chop this frame already has its grade. A miss of a thick log that was already hit
+        // must not replace that grade or take a heart.
         protected override CueResult Reinterpret(CueResult result)
         {
-            bool miss = result.Outcome == CueOutcome.EmptyHit || result.Outcome == CueOutcome.Missed;
-            bool settled = result.Cue != null && (landed.Contains(result.Cue.Index) || PieceComplete(result.Cue.Variant));
-
-            if (miss && (result.Outcome == CueOutcome.EmptyHit ? choppedThisFrame : settled))
+            bool settled = result.Cue != null && (landed.Contains(result.Cue.Index) || AnyStrokeLanded(result.Cue.Variant));
+            if ((result.Outcome == CueOutcome.EmptyHit && choppedThisFrame) || (result.Outcome == CueOutcome.Missed && settled))
             {
                 return new CueResult { Cue = result.Cue, Pad = result.Pad, Outcome = CueOutcome.ForbiddenAvoided, Grade = HitGrade.Perfect, OffsetMs = double.NaN };
             }
@@ -166,11 +169,16 @@ namespace RhythmGame
 
         private bool restrike;
 
-        // Each stroke keeps its own beat. Cutting the first beat off early made the second chop
-        // steal it, and the first beat then scored as a miss.
+        // A thick log is one piece. Its first beat used to close before the second, so a chop on
+        // the log scored the later beat and the earlier beat came back as half a heart.
         private double OpenUntil(BeatCue cue)
         {
-            return cue.Time + StayAfterBeat;
+            double until = cue.Time + StayAfterBeat;
+            if (Judge == null) return until;
+            foreach (BeatCue other in Judge.Cues)
+                if (other.Variant == cue.Variant)
+                    until = System.Math.Max(until, other.Time + StayAfterBeat);
+            return until;
         }
 
         protected override void PresentCue(BeatCue cue, float secondsToBeat)
@@ -269,6 +277,15 @@ namespace RhythmGame
         private bool LastOf(BeatCue cue)
         {
             return cue != null && PieceComplete(cue.Variant);
+        }
+
+        // One accurate chop on a thick log must not cost a heart for the other beat.
+        private bool AnyStrokeLanded(int variant)
+        {
+            if (Judge == null) return false;
+            foreach (BeatCue other in Judge.Cues)
+                if (other.Variant == variant && landed.Contains(other.Index)) return true;
+            return false;
         }
 
         // A thick log's second blow follows the first straight away: players chop twice in quick

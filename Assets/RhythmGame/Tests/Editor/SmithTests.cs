@@ -17,8 +17,9 @@ namespace RhythmGame.Tests
         {
             List<BeatCue> all = SmithChart.Generate(0);
             Assert.Greater(all.Count, SmithChart.HeatCount * 10, "Sword after sword for the whole run.");
-            Assert.IsTrue(all.TrueForAll(c => c.Time < StageTable.ClearSeconds), "Every heat is inside the 8 minutes.");
-            Assert.Greater(all[all.Count - 1].Time, StageTable.ClearSeconds - 5);
+            Assert.AreEqual(150, SmithChart.RunSeconds, "The forge runs for two and a half minutes.");
+            Assert.IsTrue(all.TrueForAll(c => c.Time < SmithChart.RunSeconds), "Every heat is inside the two and a half minutes.");
+            Assert.Greater(all[all.Count - 1].Time, SmithChart.RunSeconds - 5);
             List<BeatCue> cues = all.GetRange(0, SmithChart.HeatCount);
             Assert.AreEqual(SmithChart.FirstCue, cues[0].Time, .001);
             CollectionAssert.AreEqual(new[] { SmithChart.CrashPad, SmithChart.StackPad }, SmithChart.Pads(1));
@@ -64,6 +65,21 @@ namespace RhythmGame.Tests
             Assert.AreEqual(cues.Count, results.FindAll(r => r.Outcome == CueOutcome.Hit).Count);
             Assert.AreEqual(0, results.FindAll(r => r.Outcome == CueOutcome.Missed).Count);
             Assert.AreEqual("smith.legendary", SmithChart.StageKey(SmithChart.LegendaryAt));
+        }
+
+        [Test]
+        public void EachSwordNeedsMoreHotBlowsOverTheRun()
+        {
+            CollectionAssert.AreEqual(new[] { 3, 6, 10, 20, 35, 55, 85 }, SmithChart.FormAt);
+            Assert.AreEqual(0, SmithChart.FormFor(2));
+            Assert.AreEqual(1, SmithChart.FormFor(3));
+            Assert.AreEqual(2, SmithChart.FormFor(6));
+            Assert.AreEqual(3, SmithChart.FormFor(19));
+            Assert.AreEqual(4, SmithChart.FormFor(20));
+            Assert.AreEqual(6, SmithChart.FormFor(84));
+            Assert.AreEqual(SmithChart.LegendaryAt, SmithChart.FormFor(85));
+            Assert.AreEqual(SmithChart.LegendaryAt, SmithChart.FormFor(200));
+            Assert.LessOrEqual(85, SmithChart.Generate(0).Count, "The legendary sword is reachable in one run.");
         }
     }
 }

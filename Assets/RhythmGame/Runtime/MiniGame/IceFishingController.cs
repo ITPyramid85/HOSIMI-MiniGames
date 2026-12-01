@@ -19,6 +19,10 @@ namespace RhythmGame
         private int caught;
         private bool closing;
         private float finishAt = -1f, dryAt = -1f;
+        // A second blow right after a catch lands where the fish just was. It is not an empty ice.
+        private const float CatchEcho = .35f;
+        private int caughtPad = -1;
+        private float caughtAt = -1f;
 
         public override string GameId { get { return "ice"; } }
         protected override string TitleKey { get { return "ice.title"; } }
@@ -26,12 +30,13 @@ namespace RhythmGame
         protected override string GameOverKey { get { return "ice.fall"; } }
         protected override double Bpm { get { return IceChart.Bpm; } }
         protected override double LeadSeconds { get { return BeatSeconds * 2; } }
+        protected override double LeadFor(BeatCue cue) { return cue == null ? LeadSeconds : IceChart.SwimLead(cue.Time); }
         protected override int DefaultPad { get { return IceChart.Center; } }
         protected override RectTransform FlashTarget(int pad) { return view != null ? view.HoleRect(pad) : null; }
         // An unstruck fish just swims off. A bad strike costs half a heart and the last heart ends the run;
-        // surviving the two minutes clears it.
+        // surviving the two and a half minutes clears it.
         protected override bool DeferGameOver { get { return true; } }
-        // Two minutes, then the result. The shared clock would print STAGE 2 at 45s; this game never does.
+        // Two and a half minutes, then the result. The shared clock would print STAGE 2 at 45s; this game never does.
         protected override double ClearAtSeconds { get { return IceChart.RunSeconds; } }
         protected override int DisplayStage { get { return 1; } }
         protected override int RecordedStage { get { return 1; } }
@@ -41,6 +46,7 @@ namespace RhythmGame
         protected override bool AcceptsPad(int pad)
         {
             if (closing || InWater) return false;
+            if (pad == caughtPad && Time.unscaledTime < caughtAt + CatchEcho && !FishIsOn(pad)) return false;
             return pad == IceChart.Left || pad == IceChart.Center || pad == IceChart.Right;
         }
         protected override int[] PadsFor(int stage) { return IceChart.Pads(stage); }
@@ -114,34 +120,46 @@ namespace RhythmGame
             if (cue == null) return result;
             double offsetMs = (SongTime - cue.Time) * 1000;
             Judge.Abandon(c => c == cue);
+            // The fish is struck now, on this ice. A stop still ahead must not move the run's clock forward.
+            BeatCue struck = new BeatCue
+            {
+                Index = cue.Index, Time = Math.Min(cue.Time, SongTime), Pad = result.Pad, Kind = cue.Kind,
+                Variant = cue.Variant, PerfectMs = cue.PerfectMs, GoodMs = cue.GoodMs
+            };
             if (cue.Kind == CueKind.Forbidden)
-                return new CueResult { Cue = cue, Pad = result.Pad, Outcome = CueOutcome.ForbiddenHit, Grade = HitGrade.Miss, OffsetMs = offsetMs };
+                return new CueResult { Cue = struck, Pad = result.Pad, Outcome = CueOutcome.ForbiddenHit, Grade = HitGrade.Miss, OffsetMs = offsetMs };
             return new CueResult
             {
-                Cue = cue, Pad = result.Pad, Outcome = CueOutcome.Hit,
+                Cue = struck, Pad = result.Pad, Outcome = CueOutcome.Hit,
                 Grade = Math.Abs(offsetMs) <= cue.PerfectMs ? HitGrade.Perfect : HitGrade.Good,
                 OffsetMs = offsetMs
             };
         }
 
-        // The cue the fish on that ice belongs to: its own still-open cue, or failing that the nearest one there.
+        // The cue the fish on that ice belongs to: its own still-open stop, its feint, or, once its own stop is
+        // settled (idling between stops), the next fish still to come. A fish on the ice is never an empty strike.
         private BeatCue OpenCue(int pad)
         {
             int variant = view.ShownVariant;
-            BeatCue own = null, near = null;
+            BeatCue own = null, feint = null, next = null;
             foreach (BeatCue cue in Judge.Cues)
             {
-                if (cue.Pad != pad || Judge.IsResolved(cue)) continue;
-                if (cue.Variant == variant && cue.Kind != CueKind.Forbidden && (own == null || cue.Time < own.Time)) own = cue;
-                if (near == null || Math.Abs(cue.Time - SongTime) < Math.Abs(near.Time - SongTime)) near = cue;
+                if (Judge.IsResolved(cue)) continue;
+                if (cue.Variant == variant)
+                {
+                    if (cue.Kind == CueKind.Forbidden) { if (feint == null || cue.Time < feint.Time) feint = cue; }
+                    else if (own == null || cue.Time < own.Time) own = cue;
+                }
+                else if (cue.Kind != CueKind.Forbidden && (next == null || cue.Time < next.Time)) next = cue;
             }
-            return own != null ? own : near;
+            return own ?? feint ?? next;
         }
 
         protected override void Update()
         {
             base.Update();
             if (IsPaused || State != MiniGameState.Playing) return;
+            if (view != null) view.SetPace(PlayedSeconds < IceChart.QuickenAfter);
             if (!closing && Score != null && Score.IsOver) ScheduleEnd(.85f);
             if (closing && Time.unscaledTime >= finishAt)
             {
@@ -166,9 +184,9 @@ namespace RhythmGame
                     have++;
                     landed[result.Cue.Variant] = have;
                     if (have >= StrikesNeeded(result.Cue.Variant))
-                        Catch(result.Cue);
+                        Catch(result.Cue, result.Pad);
                     else
-                        view.Flinch(result.Cue.Pad);
+                        view.Flinch(result.Pad);
                     break;
                 case CueOutcome.Missed:
                     view.Escape(result.Cue.Pad);
@@ -208,11 +226,13 @@ namespace RhythmGame
             return Math.Max(1, count);
         }
 
-        private void Catch(BeatCue cue)
+        private void Catch(BeatCue cue, int pad)
         {
             int species = IceChart.SpeciesOf(cue.Variant);
             caught++;
-            view.Catch(cue.Pad, species, caught);
+            caughtPad = pad;
+            caughtAt = Time.unscaledTime;
+            view.Catch(pad, species, caught);
             Play(splashSound);
             Play(bucketSound);
             GameManager.EnsureInstance().Data.DiscoverFish(IceChart.SpeciesId(cue.Variant));
@@ -253,8 +273,9 @@ namespace RhythmGame
         {
             caught = 0;
             closing = false;
-            finishAt = dryAt = -1f;
             landed.Clear();
+            finishAt = dryAt = caughtAt = -1f;
+            caughtPad = -1;
             if (view != null) view.Clear(KnownDex());
         }
 

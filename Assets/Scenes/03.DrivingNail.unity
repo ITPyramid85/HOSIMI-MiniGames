@@ -4486,6 +4486,9 @@ MonoBehaviour:
   carpenter: {fileID: 688480837}
   furniture: {fileID: 1335371610}
   nailTemplate: {fileID: 1352912958}
+  carpenterImage: {fileID: 688480838}
+  furnitureImage: {fileID: 1335371611}
+  nailSlots: []
   dust:
   - {fileID: 1077793634}
   - {fileID: 1106771140}
@@ -4497,8 +4500,6 @@ MonoBehaviour:
   - {fileID: 1926545514}
   - {fileID: 577219549}
   - {fileID: 183337799}
-  carpenterImage: {fileID: 688480838}
-  furnitureImage: {fileID: 1335371611}
   nailStraight: {fileID: 21300000, guid: d1e5cf27ed360224ebe32c29024c75e7, type: 3}
   nailBent: {fileID: 21300000, guid: 76c5eff2a6ca61249bdf54f76030345f, type: 3}
   carpenterIdle: {fileID: 21300000, guid: 2bbf37c18b01bfb4199abb5ae478d92e, type: 3}
@@ -4633,10 +4634,10 @@ MonoBehaviour:
       m_Calls: []
   m_FontData:
     m_Font: {fileID: 12800000, guid: 46e118165d9adde44b5c31da2df36e5d, type: 3}
-    m_FontSize: 16
+    m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
-    m_MinSize: 10
+    m_MinSize: 2
     m_MaxSize: 40
     m_Alignment: 4
     m_AlignByGeometry: 0
@@ -5446,7 +5447,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 456, y: 244}
+  m_AnchoredPosition: {x: 456, y: 300}
   m_SizeDelta: {x: 240, y: 32}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1518904980
@@ -6283,7 +6284,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1714090102
 RectTransform:
   m_ObjectHideFlags: 0

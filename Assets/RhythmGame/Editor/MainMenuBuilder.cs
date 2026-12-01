@@ -94,8 +94,7 @@ namespace RhythmGame.Editor
                 "settingsPrefab", popupPrefab, "characterPrefab", CharacterMenuBuilder.GetOrCreatePrefab(),
                 "subtitle", subtitle, "statusText", status);
 
-            GameObject events = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-            events.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
+            GameObject events = MiniGameSceneBuilder.AddEventSystem();
             events.GetComponent<EventSystem>().firstSelectedGameObject = start.gameObject;
             EditorSceneManager.SaveScene(scene, ScenePath);
             var scenes = new List<EditorBuildSettingsScene> { new EditorBuildSettingsScene(ScenePath, true) };

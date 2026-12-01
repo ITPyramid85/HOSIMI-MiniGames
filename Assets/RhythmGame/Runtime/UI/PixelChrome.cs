@@ -5,13 +5,13 @@ using UnityEngine.UI;
 
 namespace RhythmGame
 {
-    // Bevel, a 2-art-pixel drop shadow, and a sunken press for every screen that already
+    // Raised frame, a 1-art-pixel drop shadow, and a sunken press for every screen that already
     // carries MenuTypography: login, home, the mini-game list, and each game.
     public static class PixelChrome
     {
-        // One art pixel is PixelTween.Pixel canvas units. The shadow is two of those, straight down.
-        public static readonly Vector2 Drop = new Vector2(0f, -PixelTween.Pixel * 2f);
-        private static readonly Color ShadowColor = new Color(34f / 255f, 34f / 255f, 34f / 255f, 120f / 255f);
+        // One art pixel is PixelTween.Pixel canvas units. The shadow is one of those, straight down.
+        public static readonly Vector2 Drop = new Vector2(0f, -PixelTween.Pixel);
+        private static readonly Color ShadowColor = new Color(34f / 255f, 34f / 255f, 34f / 255f, 64f / 255f);
         private static Sprite bevel;
 
         public static void Apply(Transform root)
@@ -56,7 +56,8 @@ namespace RhythmGame
             shadow.useGraphicAlpha = true;
         }
 
-        // 12x12, 3px slice. Light falls from the top: three bright steps, a mid body, three dark steps.
+        // 12x12, 1px slice. Light from the top left: one bright pixel on the top and left edges, one shaded
+        // pixel on the bottom and right. Every corner is filled, so the edges meet cleanly.
         public static Sprite Bevel()
         {
             if (bevel != null) return bevel;
@@ -67,37 +68,22 @@ namespace RhythmGame
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
                 {
-                    bool corner = (x == 0 || x == n - 1) && (y == 0 || y == n - 1);
-                    if (corner)
-                    {
-                        tex.SetPixel(x, y, Color.clear);
-                        continue;
-                    }
                     float tone = Tone(x, y, n);
                     tex.SetPixel(x, y, new Color(tone, tone, tone, 1f));
                 }
             tex.Apply();
-            bevel = Sprite.Create(tex, new Rect(0f, 0f, n, n), new Vector2(.5f, .5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(3f, 3f, 3f, 3f));
+            bevel = Sprite.Create(tex, new Rect(0f, 0f, n, n), new Vector2(.5f, .5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(1f, 1f, 1f, 1f));
             bevel.name = "px_frame";
             return bevel;
         }
 
-        // y is a Unity texture row: 0 is the bottom of the sprite.
+        // y is a Unity texture row: 0 is the bottom of the sprite. Tones multiply the image colour.
         public static float Tone(int x, int y, int n)
         {
-            float tone;
-            if (y == n - 1) tone = 1f;
-            else if (y == n - 2) tone = .94f;
-            else if (y == n - 3) tone = .88f;
-            else if (y == 0) tone = .34f;
-            else if (y == 1) tone = .5f;
-            else if (y == 2) tone = .66f;
-            else tone = .84f;
-            if (x == 0) tone = Mathf.Min(1f, tone + .06f);
-            else if (x == 1) tone = Mathf.Min(1f, tone + .03f);
-            else if (x == n - 1) tone *= .78f;
-            else if (x == n - 2) tone *= .9f;
-            return tone;
+            if (y == 0) return .62f;
+            if (x == n - 1) return .72f;
+            if (y == n - 1 || x == 0) return 1f;
+            return .9f;
         }
     }
 

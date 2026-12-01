@@ -24,10 +24,28 @@ namespace RhythmGame
         private Vector2 anvilHome, smithHome, hammerTarget, barSize;
         private float restY, angle;
         private int form, blows;
-        private const float CoolSeconds = .55f;
-        private bool broken, cooling;
+        private const float CoolSeconds = .55f, GentleWarmSeconds = .6f, GentleCoolSeconds = .85f;
+        private bool broken, cooling, heated, wasHeated;
+        private float beatAt, openAt = -1f, hotUntil = -1f;
+        private int pendingStage = -1;
+        private bool pendingFinish;
+        // A blow is struck where the head meets the iron: the tap's first bounce, the finish's slam after its windup.
+        private const float TapLands = .035f + .03f, FinishLands = .14f + .07f, HotFloor = .25f;
         private Coroutine swing, heat, reaction, shake;
         public bool Cooling { get { return cooling; } }
+        // True while the bar still looks heated. A blow then is the hit, not a miss.
+        public bool Heated { get { return heated && !broken; } }
+        public double BeatOffsetSeconds { get { return Time.unscaledTime - beatAt; } }
+        public float LandDelay(bool finishing) { return finishing ? FinishLands : TapLands; }
+        // The head lands on iron that is glowing then, even if the key went down just before the glow.
+        public bool HotWhenLanding(float delay)
+        {
+            if (broken) return false;
+            if (Heated) return true;
+            float landing = Time.unscaledTime + delay;
+            return openAt >= 0f && landing >= openAt && landing <= hotUntil;
+        }
+        public event Action HeatEnded;
         public bool IsSword { get { return form > 0; } }
         public event Action Pressed;
 
@@ -44,6 +62,12 @@ namespace RhythmGame
             iron.color = ColdIron;
             glow.color = new Color(1f, .72f, .2f, 0f);
             caption.text = Strings.T("smith.remaining");
+            HideCount();
+            PlaceBubbleAboveHead();
+            // The seven sword marks sit on the brown status line. Lift them clear of it.
+            if (pips != null)
+                foreach (Image pip in pips)
+                    if (pip != null) pip.rectTransform.anchoredPosition += new Vector2(40f, 48f);
         }
 
         public RectTransform Hammer { get { return hammer != null ? hammer : anvil; } }
@@ -59,7 +83,9 @@ namespace RhythmGame
             swing = heat = reaction = shake = null;
             anvil.anchoredPosition = anvilHome;
             smith.anchoredPosition = smithHome;
-            broken = cooling = false;
+            broken = cooling = heated = wasHeated = false;
+            openAt = hotUntil = -1f;
+            pendingStage = -1;
             form = blows = 0;
             if (iron != null) iron.enabled = true;
             ShowForm(0);
@@ -69,7 +95,7 @@ namespace RhythmGame
             blade.localScale = Vector3.one;
             SetAngle(Raised);
             hammer.anchoredPosition = hammerTarget;
-            countText.text = "0 / " + SmithChart.HeatCount;
+            HideCount();
             bubble.text = "";
             caption.text = Strings.T("smith.remaining");
             caption.color = Palette.Ink;
@@ -82,17 +108,19 @@ namespace RhythmGame
         // A fresh bar on the anvil: the count, the blade and the pips start over for the next sword.
         public void NewSword()
         {
+            Land();
             form = blows = 0;
             ShowForm(0);
             bladeImage.enabled = false;
             blade.localScale = Vector3.one;
-            countText.text = "0 / " + SmithChart.HeatCount;
+            HideCount();
             if (pips != null)
                 foreach (Image pip in pips) pip.color = new Color(1f, 1f, 1f, .28f);
         }
 
         public void Arm()
         {
+            Land();
             broken = cooling = false;
             if (iron != null) iron.enabled = true;
             ShowForm(form);
@@ -130,25 +158,59 @@ namespace RhythmGame
         {
             if (blows >= SmithChart.HeatCount) return;
             blows++;
-            countText.text = blows + " / " + SmithChart.HeatCount;
+        }
+
+        private void HideCount()
+        {
+            if (countText == null) return;
+            countText.text = "";
+            countText.gameObject.SetActive(false);
         }
 
         // halfWindow is the hot strike window. It is followed by a cooling fade that is not a hit.
-        public void Heat(float secondsToBeat, float halfWindow)
+        // A gentle heat warms up before the window and cools more slowly; the window itself is unchanged.
+        public void Heat(float secondsToBeat, float halfWindow, bool gentle = false)
         {
             if (heat != null) StopCoroutine(heat);
-            heat = StartCoroutine(Glow(Mathf.Max(.05f, secondsToBeat), Mathf.Max(.04f, halfWindow)));
+            heat = StartCoroutine(Glow(Mathf.Max(.05f, secondsToBeat), Mathf.Max(.04f, halfWindow),
+                gentle ? GentleWarmSeconds : 0f, gentle ? GentleCoolSeconds : CoolSeconds));
+        }
+
+        // The blow is already scored. The bar changes shape when the head actually meets it: the tap's
+        // first bounce, or the finish's slam after its windup. Until then the iron keeps glowing.
+        public void Forge(int stage, bool finishing)
+        {
+            if (swing != null)
+            {
+                pendingStage = stage;
+                pendingFinish = finishing;
+                return;
+            }
+            ApplyForge(stage, finishing);
+        }
+
+        public bool ForgePending { get { return pendingStage >= 0; } }
+
+        private void Land()
+        {
+            if (pendingStage < 0) return;
+            int stage = pendingStage;
+            pendingStage = -1;
+            ApplyForge(stage, pendingFinish);
         }
 
         // Sparks and the next shape land on this frame. A finish throws a much larger burst.
-        public void Forge(int stage, bool finishing)
+        private void ApplyForge(int stage, bool finishing)
         {
             cooling = false;
+            heated = wasHeated = false;
+            openAt = hotUntil = -1f;
             if (heat != null) StopCoroutine(heat);
             heat = null;
+            bool next = stage > form;
             form = stage;
             ShowForm(form);
-            Advance(stage);
+            if (next) Advance(stage);
             Face(smithGlad);
             React(Strings.T(finishing ? "smith.finish" : "smith.tap"), finishing ? Palette.SkyText : Palette.SunText);
             Vector2 at = IronPoint();
@@ -216,16 +278,23 @@ namespace RhythmGame
             iron.rectTransform.sizeDelta = swords[stage - 1].rect.size * 6f;
         }
 
-        private IEnumerator Glow(float seconds, float half)
+        private IEnumerator Glow(float seconds, float half, float warm, float cool)
         {
             cooling = false;
+            wasHeated = false;
             float beat = Time.unscaledTime + seconds;
+            beatAt = beat;
             float open = beat - half;
             float close = beat + half;
+            openAt = open;
+            hotUntil = close + cool * (1f - HotFloor / .62f);
+            float warmFrom = Mathf.Max(Time.unscaledTime, open - warm);
             while (Time.unscaledTime < open)
             {
                 if (broken) yield break;
-                SetHeat(0f);
+                float u = warmFrom < open ? Mathf.InverseLerp(warmFrom, open, Time.unscaledTime) : 0f;
+                // Warming up is only a look: a blow before the window opens is still early.
+                SetHeat(Mathf.Lerp(0f, .62f, u * u), false);
                 yield return null;
             }
             while (Time.unscaledTime < close)
@@ -236,7 +305,7 @@ namespace RhythmGame
                 SetHeat(Mathf.Lerp(.62f, 1f, peak));
                 yield return null;
             }
-            float coolEnd = close + CoolSeconds;
+            float coolEnd = close + cool;
             cooling = true;
             while (Time.unscaledTime < coolEnd)
             {
@@ -250,7 +319,7 @@ namespace RhythmGame
             heat = null;
         }
 
-        private void SetHeat(float hot)
+        private void SetHeat(float hot, bool strikable = true)
         {
             if (hot <= 0f) iron.color = form > 0 ? Color.white : ColdIron;
             else iron.color = hot < .5f ? Color.Lerp(ColdIron, WarmIron, hot * 2f) : Color.Lerp(WarmIron, HotIron, (hot - .5f) * 2f);
@@ -258,6 +327,10 @@ namespace RhythmGame
             halo.a = hot * .9f;
             glow.color = halo;
             glow.rectTransform.localScale = Vector3.one * Mathf.Lerp(1f, 1.35f, hot);
+            // Still orange or white: Q (pad 1) and E (pad 2) both strike this heated bar.
+            bool now = strikable && hot >= HotFloor && !broken;
+            if (wasHeated && !now && HeatEnded != null) HeatEnded();
+            heated = wasHeated = now;
         }
 
         // Short bounces on the iron. The head never cocks back up until the flurry is done.
@@ -269,6 +342,7 @@ namespace RhythmGame
                 yield return StartCoroutine(SwingBetween(angle, TapLift, .035f));
                 yield return StartCoroutine(SwingBetween(TapLift, StrikeAngle, .03f));
                 SetAngle(StrikeAngle);
+                if (i == 0) Land();
                 Shake(4f, 2);
             }
             yield return StartCoroutine(SwingBetween(StrikeAngle, Raised, .08f));
@@ -284,6 +358,7 @@ namespace RhythmGame
             SetAngle(FinishWindup);
             yield return StartCoroutine(SwingBetween(FinishWindup, StrikeAngle, .07f));
             SetAngle(StrikeAngle);
+            Land();
             Shake(18f, 7);
             float start = Time.unscaledTime;
             while (Time.unscaledTime < start + .22f) yield return null;
@@ -355,10 +430,12 @@ namespace RhythmGame
             SetAngle(to);
         }
 
+        // A new blow cuts the old swing short. A shape that swing had earned still lands now.
         private void Halt()
         {
             if (swing != null) StopCoroutine(swing);
             swing = null;
+            Land();
         }
 
         private void SetAngle(float degrees)
@@ -389,6 +466,15 @@ namespace RhythmGame
         private void Face(Sprite sprite)
         {
             if (smithImage != null && sprite != null) smithImage.sprite = sprite;
+        }
+
+        // The strike call sits just above the topknot, on the same column as the smith.
+        private void PlaceBubbleAboveHead()
+        {
+            if (bubble == null || smith == null) return;
+            RectTransform rect = bubble.rectTransform;
+            float y = smith.anchoredPosition.y + smith.sizeDelta.y * .5f + rect.sizeDelta.y * .5f + 12f;
+            rect.anchoredPosition = new Vector2(smith.anchoredPosition.x, y);
         }
 
         private void React(string text, Color color)

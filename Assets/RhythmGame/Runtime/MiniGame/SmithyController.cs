@@ -12,8 +12,10 @@ namespace RhythmGame
     {
         [SerializeField] private SmithyView view;
         [SerializeField] private AudioClip crashSound;
-        private int heatId = -1, forged, armedPad = SmithChart.StackPad;
-        private bool closing;
+        // Hot blows over the whole run. The sword on the anvil follows SmithChart.FormAt.
+        private int heatId = -1, hotBlows, armedPad = SmithChart.StackPad;
+        private bool closing, scored, hitThisFrame;
+        private BeatCue armed;
         private float finishAt = -1f;
 
         public override string GameId { get { return "smith"; } }
@@ -23,8 +25,13 @@ namespace RhythmGame
         protected override double Bpm { get { return SmithChart.Bpm; } }
         protected override double LeadSeconds { get { return BeatSeconds * 2; } }
         protected override int DefaultPad { get { return armedPad; } }
-        // The last heart, or a shattered bar, ends the run once the blow has played out. Surviving 8 minutes clears it.
+        // The last heart, or a shattered bar, ends the run once the blow has played out. Two and a half minutes clears it.
         protected override bool DeferGameOver { get { return true; } }
+        protected override double ClearAtSeconds { get { return SmithChart.RunSeconds; } }
+        protected override double StageProgress { get { return System.Math.Min(1, PlayedSeconds / ClearAtSeconds); } }
+        protected override int DisplayStage { get { return 1; } }
+        protected override int RecordedStage { get { return 1; } }
+        protected override int RewardStage { get { return 1; } }
         protected override bool AcceptsPad(int pad)
         {
             if (closing) return false;
@@ -40,22 +47,41 @@ namespace RhythmGame
         protected override void Awake()
         {
             view.Pressed += OnFieldTapped;
+            view.HeatEnded += OnHeatEnded;
             base.Awake();
             BindHammerPad();
+            // Combo sits at y 268. This line is centered and just under it.
+            PlaceJudgement(new Vector2(0f, 184f));
         }
 
-        // Pad 2 taps. Pad 1 is the one heavy finishing blow.
+        // Q is pad 1 and E is pad 2. Either one is that heat's blow when the head lands on glowing iron.
+        // The finish winds up before it slams, so a Q pressed just before the glow still lands on hot iron.
         protected override void OnAcceptedPad(int pad)
         {
             if (view == null || closing) return;
             if (pad == SmithChart.CrashPad) view.FinishBlow();
             else if (pad == SmithChart.StackPad) view.Tap();
+            if (pad != SmithChart.CrashPad && pad != SmithChart.StackPad) return;
+            if (armed == null || scored) return;
+            float land = view.LandDelay(pad == SmithChart.CrashPad);
+            bool hotNow = view.Heated;
+            if (!view.HotWhenLanding(land)) return;
+            scored = true;
+            hitThisFrame = true;
+            double offsetMs = (view.BeatOffsetSeconds + (hotNow ? 0 : land)) * 1000;
+            Report(new CueResult
+            {
+                Cue = armed, Pad = pad, Outcome = CueOutcome.Hit,
+                Grade = System.Math.Abs(offsetMs) <= armed.PerfectMs ? HitGrade.Perfect : HitGrade.Good,
+                OffsetMs = offsetMs
+            });
         }
 
         private void OnFieldTapped() { NoteScreenTouch(); if (!closing) Press(armedPad); }
 
         protected override void Update()
         {
+            hitThisFrame = false;
             if (IsPaused) return;
             if (State == MiniGameState.Playing && !closing)
             {
@@ -92,33 +118,36 @@ namespace RhythmGame
 
         protected override void PresentCue(BeatCue cue, float secondsToBeat)
         {
-            if (closing || cue.Variant == heatId) return;
+            if (closing) return;
+            if (armed != null && !scored) Miss(armed);
             heatId = cue.Variant;
-            if (cue.Variant > 0 && cue.Variant % SmithChart.HeatCount == 0)
-            {
-                forged = 0;
-                view.NewSword();
-            }
+            armed = cue;
             armedPad = cue.Pad;
+            scored = false;
+            // The glow on the anvil is the window. The shared judge's shorter clock was calling that blow a miss.
+            if (Judge != null) Judge.Abandon(c => c == cue);
+            if (view == null) return;
             view.Arm();
             view.ShowCall(cue.Pad == SmithChart.CrashPad);
-            view.Heat(secondsToBeat, (float)(cue.GoodMs / 1000.0));
+            view.Heat(secondsToBeat, (float)(cue.GoodMs / 1000.0), cue.Time < SmithChart.QuickenAfter);
         }
 
         protected override void ShowOutcome(CueResult result)
         {
+            if (view == null) return;
             switch (result.Outcome)
             {
                 case CueOutcome.Hit:
-                    forged++;
-                    view.Forge(forged, result.Pad == SmithChart.CrashPad);
-                    Play(result.Pad == SmithChart.CrashPad ? crashSound : StrikeClip);
+                    hotBlows++;
+                    bool finishing = result.Cue != null && result.Cue.Pad == SmithChart.CrashPad;
+                    view.Forge(SmithChart.FormFor(hotBlows), finishing);
+                    Play(finishing || result.Pad == SmithChart.CrashPad ? crashSound : StrikeClip);
                     break;
                 case CueOutcome.EmptyHit:
                     if (result.Pad != SmithChart.StackPad && result.Pad != SmithChart.CrashPad) return;
-                    // The other pad still rings and swings. Only this heat's pad can crack the iron.
                     Play(result.Pad == SmithChart.CrashPad ? crashSound : StrikeClip);
                     if (result.Pad != armedPad) return;
+                    if (hitThisFrame || view.Heated || view.ForgePending) return;
                     // A finished sword stays whole. Only the raw bar shatters once the glow is gone.
                     if (view.IsSword) return;
                     if (view.Cooling)
@@ -138,8 +167,10 @@ namespace RhythmGame
         protected override void ClearField()
         {
             heatId = -1;
-            forged = 0;
+            hotBlows = 0;
             armedPad = SmithChart.StackPad;
+            armed = null;
+            scored = hitThisFrame = false;
             closing = false;
             finishAt = -1f;
             if (view != null) view.Clear();
@@ -161,24 +192,53 @@ namespace RhythmGame
             if (finishAt < 0f) finishAt = Time.unscaledTime + .75f;
         }
 
+        // The shared judge no longer owns this heat. Its empty strike must not replace the hit with MISS.
+        protected override CueResult Reinterpret(CueResult result)
+        {
+            if (result.Outcome == CueOutcome.EmptyHit && hitThisFrame)
+                return new CueResult { Cue = result.Cue, Pad = result.Pad, Outcome = CueOutcome.ForbiddenAvoided, Grade = HitGrade.Perfect, OffsetMs = double.NaN };
+            return result;
+        }
+
+        // The heated look has gone and this blow was never struck.
+        private void OnHeatEnded()
+        {
+            if (armed == null || scored || closing) return;
+            BeatCue cue = armed;
+            armed = null;
+            Miss(cue);
+        }
+
+        private void Miss(BeatCue cue)
+        {
+            scored = true;
+            Report(new CueResult { Cue = cue, Pad = cue.Pad, Outcome = CueOutcome.Missed, Grade = HitGrade.Miss, OffsetMs = double.NaN });
+        }
+
         protected override void OnDestroy()
         {
             base.OnDestroy();
-            if (view != null) view.Pressed -= OnFieldTapped;
+            if (view != null)
+            {
+                view.Pressed -= OnFieldTapped;
+                view.HeatEnded -= OnHeatEnded;
+            }
         }
 
-        // On-screen pads: blue "1 / Q" is the finishing crash, orange "2 / E" is the hammering stack.
+        // On-screen pads sit up and to the right of the brown status line. Blue "1 / Q" finishes, orange "2 / E" hammers.
         private void BindHammerPad()
         {
             if (view == null) return;
             Transform field = view.transform.parent;
+            if (field == null) return;
             Transform key = field.Find("Key");
             if (key == null) return;
             RectTransform labelRect = key as RectTransform;
             Text hammerLabel = key.GetComponent<Text>();
-            float y = labelRect != null ? labelRect.anchoredPosition.y : -312f;
-            PlacePad(field, "FinishPad", null, new Vector2(-140f, y), Strings.T("smith.finish") + "\n1 / Q", Palette.Sky, SmithChart.CrashPad, hammerLabel);
-            PlacePad(field, "HammerPad", hammerLabel, new Vector2(140f, y), Strings.T("smith.tap") + "\n2 / E", Palette.Sun, SmithChart.StackPad, hammerLabel);
+            float y = (labelRect != null ? labelRect.anchoredPosition.y : -312f) + 48f;
+            const float x = 40f;
+            PlacePad(field, "FinishPad", null, new Vector2(-140f + x, y), Strings.T("smith.finish") + "\n1 / Q", Palette.Sky, SmithChart.CrashPad, hammerLabel);
+            PlacePad(field, "HammerPad", hammerLabel, new Vector2(140f + x, y), Strings.T("smith.tap") + "\n2 / E", Palette.Sun, SmithChart.StackPad, hammerLabel);
         }
 
         private void PlacePad(Transform field, string name, Text label, Vector2 at, string caption, Color color, int pad, Text sample)

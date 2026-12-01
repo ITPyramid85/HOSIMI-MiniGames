@@ -62,8 +62,7 @@ namespace RhythmGame.Editor
             MiniGamesMenu menu = canvasObject.AddComponent<MiniGamesMenu>();
             PixelMenuBuilder.Assign(menu, "backButton", back, "title", title, "balance", balance);
             PixelMenuBuilder.AssignArray(menu, "cards", cards);
-            var events = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-            events.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
+            MiniGameSceneBuilder.AddEventSystem();
             EditorSceneManager.SaveScene(scene, ScenePath);
             var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
             if (!scenes.Exists(s => s.path == ScenePath)) scenes.Add(new EditorBuildSettingsScene(ScenePath, true));

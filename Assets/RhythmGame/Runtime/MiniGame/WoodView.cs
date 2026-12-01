@@ -38,6 +38,8 @@ namespace RhythmGame
             piece.gameObject.SetActive(false);
             leftHalf.gameObject.SetActive(false);
             rightHalf.gameObject.SetActive(false);
+            pieceImage.sprite = log;
+            piece.localEulerAngles = Vector3.zero;
             SetAngle(Strike);
             SetMood(null);
             if (bubble != null) bubble.text = "";
@@ -110,9 +112,19 @@ namespace RhythmGame
 
         public void Bring(BeatCue cue, bool thick, float seconds, float hold)
         {
+            // A split already earned belongs to the log that is leaving. Show it there. Do not
+            // drop it, and do not paint it onto the piece that is only just coming onto the belt.
+            if (landOnArrival && splitOnArrival) ApplyChop();
+            bool flying = leftHalf.gameObject.activeSelf || rightHalf.gameObject.activeSelf;
+            if (swing != null) releaseOnArrival = true;
+            else ClearFlags();
+            nextStrikeAt = -1f;
             piece.gameObject.SetActive(true);
-            leftHalf.gameObject.SetActive(false);
-            rightHalf.gameObject.SetActive(false);
+            if (!flying)
+            {
+                leftHalf.gameObject.SetActive(false);
+                rightHalf.gameObject.SetActive(false);
+            }
             Sprite sprite = cue.Kind == CueKind.Bonus ? melon : cue.Kind == CueKind.Forbidden ? stone : thick ? thickLog : log;
             pieceImage.sprite = sprite;
             pieceImage.color = Color.white;
@@ -170,7 +182,16 @@ namespace RhythmGame
             splitOnArrival = split;
             bonusOnArrival = bonus;
             restrikeOnArrival = restrike;
-            if (swing == null) ApplyChop();
+            if (swing == null)
+                ApplyChop();
+            else if (split)
+            {
+                // The second blow splits the log now. Waiting for the axe to finish let the next
+                // log cancel that split before the halves ever moved.
+                ApplyChop();
+                ClearFlags();
+                releaseOnArrival = true;
+            }
         }
 
         public void Fail()
@@ -388,8 +409,8 @@ namespace RhythmGame
             rightHalf.anchoredPosition = at + new Vector2(6f, 0f);
             if (travel != null) StopCoroutine(travel);
             travel = null;
-            StartCoroutine(Ride(leftHalf, -90f, StopSeconds, false));
-            StartCoroutine(Ride(rightHalf, 70f, StopSeconds, false));
+            StartCoroutine(Ride(leftHalf, -90f, 0f, false));
+            StartCoroutine(Ride(rightHalf, 70f, 0f, false));
             Say(bonusOnArrival ? Strings.T("wood.bonus") : "");
         }
 

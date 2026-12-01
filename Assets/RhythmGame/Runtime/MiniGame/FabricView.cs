@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
@@ -105,17 +106,28 @@ namespace RhythmGame
         // The blow: one unbroken motion up to the top of the lift and down onto the cloth, where it stays.
         public RectTransform Club(bool left) { return left ? leftClub : rightClub; }
 
-        public void Strike(bool left, float seconds = SwingSeconds)
+        public void Strike(bool left, float seconds = SwingSeconds, Action onLand = null)
         {
-            PlayClub(left, Blow(left, Mathf.Max(LeastSwingSeconds, seconds)));
+            PlayClub(left, Blow(left, Mathf.Max(LeastSwingSeconds, seconds), onLand));
+        }
+
+        // The striking end of the club, in world space, after the current angle is applied.
+        public Vector3 Head(bool left)
+        {
+            RectTransform club = left ? leftClub : rightClub;
+            Vector3 local = new Vector3((.5f - club.pivot.x) * club.sizeDelta.x, -club.pivot.y * club.sizeDelta.y, 0f);
+            return club.TransformPoint(local);
         }
 
         // A missed blow: the raised club sinks back to the cloth without striking.
         public void Lower(bool left, float seconds = SwingSeconds)
         {
             if (IsAway(left)) return;
-            PlayClub(left, Sink(left, Mathf.Max(LeastSwingSeconds, seconds)));
+            PlayClub(left, Sink(left, SinkSeconds(seconds)));
         }
+
+        // How long a missed club takes to settle back on the cloth.
+        public static float SinkSeconds(float seconds) { return Mathf.Max(.12f, Mathf.Max(LeastSwingSeconds, seconds)); }
 
         // Same hand twice. The club leaves her grip, then comes home on the same lean.
         public void Fling(bool left)
@@ -202,7 +214,7 @@ namespace RhythmGame
         // Pressed on the way up, the rest of the lift belongs to this same swing, so the arc never kinks.
         // The lift slows into the top and the fall turns straight back down from there. The fall moves
         // from its first frame and only gathers speed toward the cloth, so it never hangs and then drops.
-        private IEnumerator Blow(bool left, float seconds)
+        private IEnumerator Blow(bool left, float seconds, Action onLand)
         {
             SetAway(left, false);
             RectTransform club = left ? leftClub : rightClub;
@@ -221,6 +233,7 @@ namespace RhythmGame
                 club.anchoredPosition = Rest(left);
                 SetAngle(left, angle);
             });
+            if (onLand != null) onLand();
         }
 
         // No strike: the head drifts back down to the cloth.
@@ -228,7 +241,7 @@ namespace RhythmGame
         {
             RectTransform club = left ? leftClub : rightClub;
             float from = left ? leftAngle : rightAngle, rest = Idle(left);
-            yield return PixelTween.Run(Mathf.Max(.12f, seconds), t =>
+            yield return PixelTween.Run(seconds, t =>
             {
                 club.anchoredPosition = Rest(left);
                 SetAngle(left, Mathf.LerpAngle(from, rest, PixelTween.InOutSine(t)));

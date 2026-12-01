@@ -19,9 +19,17 @@ namespace RhythmGame
         // The blow each raised club is waiting for, how long it stays up, and whether this game has
         // taken the cue off the shared judge so the narrower stage window cannot miss it early.
         private BeatCue leftCue, rightCue;
-        private float leftWait, rightWait, leftHold, rightHold;
+        // The raw song time at which each raised club's beat is heard. The hold is measured on the same
+        // clock as the judge, so a hitch in the frame time cannot close a blow while the club is still up.
+        private double leftBeat, rightBeat;
+        private float leftHold, rightHold;
         private float leftSwing = FabricView.SwingSeconds, rightSwing = FabricView.SwingSeconds;
         private bool leftTaken, rightTaken;
+        // The hold has run out and the club is on its way back down, still answerable by its key.
+        private bool leftSinking, rightSinking;
+        // The key's burst, held until that club's head reaches the cloth.
+        private bool leftDue, rightDue;
+        private PadFlashPool.Kind leftKind, rightKind;
 
         public override string GameId { get { return "laundry"; } }
         protected override string TitleKey { get { return "laundry.title"; } }
@@ -42,9 +50,10 @@ namespace RhythmGame
             return cues;
         }
         protected override bool AcceptsPad(int pad) { return pad == FabricChart.LeftPad || pad == FabricChart.RightPad; }
-        protected override RectTransform FlashTarget(int pad) { return view != null ? view.Club(pad == FabricChart.LeftPad) : null; }
         protected override bool PlaysJudgementAudio { get { return false; } }
-        // Two minutes, then the result. The shared clock would print STAGE 2 at 45s; this game never does.
+        // The burst waits until the head meets the cloth, so the shared flash does not fire on the key.
+        protected override bool FlashWithJudge { get { return false; } }
+        // Two and a half minutes, then the result. The shared clock would print STAGE 2 at 45s; this game never does.
         protected override double ClearAtSeconds { get { return FabricChart.RunSeconds; } }
         protected override int DisplayStage { get { return 1; } }
         protected override int RecordedStage { get { return 1; } }
@@ -61,16 +70,25 @@ namespace RhythmGame
             BindPads();
         }
 
-        // The holds run down before the base reads the keys and settles the chart, so a club is never
-        // missed by the judge while it is still standing up.
+        // A club whose beat has come is taken off the judge before the base settles the chart, so the judge
+        // never misses it while it is still up. The hold only runs out after this frame's keys are read,
+        // so a key pressed in the frame the hold ends is still that blow.
         protected override void Update()
         {
-            if (!IsPaused && State == MiniGameState.Playing)
+            bool live = !IsPaused && State == MiniGameState.Playing;
+            if (live)
             {
-                Hold(ref leftCue, ref leftWait, leftHold, ref leftTaken);
-                Hold(ref rightCue, ref rightWait, rightHold, ref rightTaken);
+                double now = SongTime;
+                Take(ref leftCue, leftBeat, now, ref leftTaken);
+                Take(ref rightCue, rightBeat, now, ref rightTaken);
             }
             base.Update();
+            if (live && !IsPaused && State == MiniGameState.Playing)
+            {
+                double now = SongTime;
+                Expire(ref leftCue, leftBeat, leftHold, now, ref leftTaken);
+                Expire(ref rightCue, rightBeat, rightHold, now, ref rightTaken);
+            }
             if (IsPaused || music == null) return;
             // The loop itself does not speed up, so the playback does, a little more every moment of the run.
             double along = State == MiniGameState.Playing
@@ -97,7 +115,11 @@ namespace RhythmGame
                 Play(whooshSound);
                 Play(coughSound);
             }
-            else view.Strike(left, left ? leftSwing : rightSwing);
+            else
+            {
+                if (left) leftDue = true; else rightDue = true;
+                view.Strike(left, left ? leftSwing : rightSwing, () => FlashLanded(left));
+            }
         }
 
         // The hand for this cue leaves the cloth and holds up there, waiting for its key.
@@ -106,8 +128,12 @@ namespace RhythmGame
             bool left = cue.Pad == FabricChart.LeftPad;
             float hold, swing;
             Plan(cue, out hold, out swing);
-            if (left) { leftCue = cue; leftWait = secondsToBeat + hold; leftHold = hold; leftSwing = swing; leftTaken = false; }
-            else { rightCue = cue; rightWait = secondsToBeat + hold; rightHold = hold; rightSwing = swing; rightTaken = false; }
+            double beat = SongTime + secondsToBeat;
+            // A club still up from its last blow answers that blow first, so it is not dropped unjudged.
+            if (left) Expire(ref leftCue, leftBeat, leftHold, double.MaxValue, ref leftTaken);
+            else Expire(ref rightCue, rightBeat, rightHold, double.MaxValue, ref rightTaken);
+            if (left) { leftCue = cue; leftBeat = beat; leftHold = hold; leftSwing = swing; leftTaken = leftSinking = false; }
+            else { rightCue = cue; rightBeat = beat; rightHold = hold; rightSwing = swing; rightTaken = rightSinking = false; }
             if (view == null) return;
             view.Raise(left, secondsToBeat);
         }
@@ -130,20 +156,37 @@ namespace RhythmGame
                 System.Math.Min(FabricView.SwingSeconds, room - hold - HoldMargin));
         }
 
-        // One club's hold. On its beat the cue is taken off the judge, so the blow stays open for the
-        // rest of the hold; when the hold runs out the blow is missed and the club drops to the cloth.
-        private void Hold(ref BeatCue cue, ref float wait, float hold, ref bool taken)
+        // On its beat the raised club's cue is taken off the judge, so the blow stays open for the whole hold.
+        private void Take(ref BeatCue cue, double beat, double now, ref bool taken)
         {
             if (cue == null) return;
             if (Judge == null || (!taken && Judge.IsResolved(cue))) { cue = null; taken = false; return; }
-            wait -= Time.unscaledDeltaTime;
-            if (!taken && wait <= hold)
+            if (taken || now < beat) return;
+            taken = true;
+            BeatCue held = cue;
+            Judge.Abandon(c => c == held);
+        }
+
+        // When the hold runs out with no key, the club starts to sink. Until its head is back on the cloth
+        // the key is still that blow; only then is it missed.
+        private void Expire(ref BeatCue cue, double beat, float hold, double now, ref bool taken)
+        {
+            if (cue == null) return;
+            if (Judge == null || (!taken && Judge.IsResolved(cue))) { cue = null; taken = false; return; }
+            if (now <= beat + hold) return;
+            bool left = cue.Pad == FabricChart.LeftPad;
+            float swing = left ? leftSwing : rightSwing;
+            if (!(left ? leftSinking : rightSinking))
             {
-                taken = true;
+                if (left) leftSinking = true; else rightSinking = true;
+                if (view != null) view.Lower(left, swing);
+            }
+            if (now <= beat + hold + FabricView.SinkSeconds(swing)) return;
+            if (!taken)
+            {
                 BeatCue held = cue;
                 Judge.Abandon(c => c == held);
             }
-            if (wait > 0) return;
             BeatCue missed = cue;
             cue = null;
             taken = false;
@@ -158,7 +201,7 @@ namespace RhythmGame
             bool left = result.Pad == FabricChart.LeftPad;
             BeatCue cue = left ? leftCue : rightCue;
             if (cue == null) return result;
-            double offsetMs = ((left ? leftHold - leftWait : rightHold - rightWait)) * 1000;
+            double offsetMs = (SongTime - (left ? leftBeat : rightBeat)) * 1000;
             if (left) { leftCue = null; leftTaken = false; } else { rightCue = null; rightTaken = false; }
             Judge.Abandon(c => c == cue);
             double perfect = cue.PerfectMs > 0 ? cue.PerfectMs : 80;
@@ -172,23 +215,42 @@ namespace RhythmGame
 
         protected override void ShowOutcome(CueResult result)
         {
-            if (result.Cue == null) return;
-            bool left = result.Cue.Pad == FabricChart.LeftPad;
+            bool left = (result.Cue != null ? result.Cue.Pad : result.Pad) == FabricChart.LeftPad;
             // The club has answered this blow: it is back on the cloth and no longer the raised one.
-            if (left) { if (result.Cue == leftCue) { leftCue = null; leftTaken = false; } }
-            else { if (result.Cue == rightCue) { rightCue = null; rightTaken = false; } }
+            if (result.Cue != null)
+            {
+                if (left) { if (result.Cue == leftCue) { leftCue = null; leftTaken = false; } }
+                else { if (result.Cue == rightCue) { rightCue = null; rightTaken = false; } }
+            }
+            if (result.Outcome == CueOutcome.Hit || result.Outcome == CueOutcome.EmptyHit || result.Outcome == CueOutcome.ForbiddenHit)
+            {
+                PadFlashPool.Kind kind = result.Outcome == CueOutcome.Hit && result.Grade == HitGrade.Perfect ? PadFlashPool.Kind.Perfect
+                    : result.Outcome == CueOutcome.Hit ? PadFlashPool.Kind.Good : PadFlashPool.Kind.Miss;
+                if (left) leftKind = kind; else rightKind = kind;
+            }
+            bool sinking = left ? leftSinking : rightSinking;
+            if (result.Cue != null) { if (left) leftSinking = false; else rightSinking = false; }
             if (view == null) return;
             if (result.Outcome == CueOutcome.Hit) view.Flatten();
-            else if (result.Outcome == CueOutcome.Missed) view.Lower(left, left ? leftSwing : rightSwing);
+            else if (result.Outcome == CueOutcome.Missed && !sinking) view.Lower(left, left ? leftSwing : rightSwing);
+        }
+
+        // The swing that started on the key has put the head on the cloth.
+        private void FlashLanded(bool left)
+        {
+            if (view == null || (left ? !leftDue : !rightDue)) return;
+            if (left) leftDue = false; else rightDue = false;
+            FlashAt(view.Head(left), left ? leftKind : rightKind);
         }
 
         protected override void ClearField()
         {
             lastPad = -1;
             leftCue = rightCue = null;
-            leftWait = rightWait = leftHold = rightHold = 0;
+            leftBeat = rightBeat = 0;
+            leftHold = rightHold = 0;
             leftSwing = rightSwing = FabricView.SwingSeconds;
-            leftTaken = rightTaken = false;
+            leftTaken = rightTaken = leftDue = rightDue = leftSinking = rightSinking = false;
             if (view != null) view.Clear();
         }
 
@@ -210,7 +272,7 @@ namespace RhythmGame
             if (spreadSound == null) spreadSound = Resources.Load<AudioClip>("RhythmGame/Audio/FabricSpread");
         }
 
-        // On-screen pads sit on the cloth. S and D are the same two pads.
+        // S and D sit a little up and to the right, clear of the chestnut note along the bottom.
         private void BindPads()
         {
             if (view == null) return;
@@ -219,9 +281,9 @@ namespace RhythmGame
             Text sample = null;
             Transform key = field.Find("Key");
             if (key != null) sample = key.GetComponent<Text>();
-            float y = -300f;
-            PlacePad(field, "LeftPad", new Vector2(-150f, y), Strings.T("laundry.left") + "\n4 / S", Palette.Sun, FabricChart.LeftPad, sample);
-            PlacePad(field, "RightPad", new Vector2(150f, y), Strings.T("laundry.right") + "\n5 / D", Palette.Sky, FabricChart.RightPad, sample);
+            float y = -268f;
+            PlacePad(field, "LeftPad", new Vector2(-110f, y), Strings.T("laundry.left") + "\n4 / S", Palette.Sun, FabricChart.LeftPad, sample);
+            PlacePad(field, "RightPad", new Vector2(190f, y), Strings.T("laundry.right") + "\n5 / D", Palette.Sky, FabricChart.RightPad, sample);
         }
 
         private void PlacePad(Transform field, string name, Vector2 at, string caption, Color color, int pad, Text sample)

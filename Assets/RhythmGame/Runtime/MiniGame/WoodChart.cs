@@ -5,11 +5,13 @@ namespace RhythmGame
 {
     // Conveyor of firewood on one pad. A thick log is two beats in a row. A watermelon is a bonus,
     // a stone must not be hit. The axe turns gold after a streak of clean chops.
+    // The belt runs 2:30. After 1:30 the gaps shorten only a little.
     public static class WoodChart
     {
-        public const double Bpm = 120, FirstCue = 2, RunSeconds = 120;
-        // The gap matches the controller's three-beat ride, so the next piece enters as the last one leaves the board.
-        public const int Pad = 7, GoldAt = 2, GapBeats = 3;
+        public const double Bpm = 120, FirstCue = 2, RunSeconds = 150, QuickenAfter = 90;
+        // The opening gap matches the controller's three-beat ride, so the next piece enters as the last one leaves.
+        public const int Pad = 7, GoldAt = 2;
+        public const double GapBeats = 3;
 
         public static double BeatSeconds { get { return 60 / Bpm; } }
         public static int[] Pads(int stage) { return new[] { Pad }; }
@@ -25,6 +27,7 @@ namespace RhythmGame
             {
                 int hits;
                 CueKind kind = Roll(random, window.Number, out hits);
+                double started = time;
                 for (int h = 0; h < hits; h++)
                 {
                     cues.Add(new BeatCue
@@ -34,9 +37,21 @@ namespace RhythmGame
                     });
                     time += beat;
                 }
-                time += GapBeats * beat;
+                time += GapAt(started) * beat;
             }
             return cues;
+        }
+
+        // Three beats until 1:30, then a short ease toward two and a half beats by the end.
+        public static double GapAt(double time)
+        {
+            const double slow = GapBeats, fast = 2.5;
+            if (time < QuickenAfter) return slow;
+            double span = RunSeconds - QuickenAfter;
+            double u = span <= 0 ? 1 : (time - QuickenAfter) / span;
+            if (u < 0) u = 0;
+            if (u > 1) u = 1;
+            return slow + (fast - slow) * u;
         }
 
         // Stones ride the opening belt too, and stay the minority. Thick logs and watermelons do as well.

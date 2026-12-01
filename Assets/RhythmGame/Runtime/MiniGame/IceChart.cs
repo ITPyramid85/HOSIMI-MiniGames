@@ -3,11 +3,13 @@ using System.Collections.Generic;
 
 namespace RhythmGame
 {
-    // Fish pass under the ice for the whole two-minute run, the school of eight repeating. Later ones are
-    // faster. Big ones take two strikes. Some only pretend to stop.
+    // Fish pass under the ice for two and a half minutes, the school of eight repeating. Later ones are
+    // faster. Before 1:30 a fish crosses and wanders at half again the usual time. Big ones take two strikes. Some only pretend to stop.
     public static class IceChart
     {
-        public const double Bpm = 120, FirstCue = 2.5, RunSeconds = 120;
+        public const double Bpm = 120, FirstCue = 2.5, RunSeconds = 150, QuickenAfter = 90;
+        // The usual swim starts two beats early. Before 1:30 the same crossing and the idle hops take half again as long.
+        public const double SlowSwim = 1.5;
         // Drum pads are numbered from 1. Pad 4 is the left ice, pad 5 the middle, pad 8 the right.
         public const int Left = 3, Center = 4, Right = 7, SpeciesCount = 6;
         public static readonly string[] Species = { "perch", "trout", "carp", "pike", "salmon", "char" };
@@ -18,6 +20,9 @@ namespace RhythmGame
         private static readonly bool[] FeintPlan = { false, false, true, false, false, true, false, false };
 
         public static double BeatSeconds { get { return 60 / Bpm; } }
+        public static double UsualLead { get { return BeatSeconds * 2; } }
+        // Song time is seconds into the run. At 1:30 the fish crosses at the usual pace.
+        public static double SwimLead(double time) { return time < QuickenAfter ? UsualLead * SlowSwim : UsualLead; }
         public static bool IsBig(int species) { return species >= 3; }
         public static int SpeciesOf(int variant) { return variant / VariantSpan; }
         public static int FishOf(int variant) { return variant % VariantSpan; }

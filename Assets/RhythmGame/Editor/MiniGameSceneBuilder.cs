@@ -3,6 +3,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
@@ -157,10 +158,36 @@ namespace RhythmGame.Editor
                 "...kk..." }, palette);
         }
 
+        // Input System 1.11 rejects AssignDefaultActions: those actions are not in an asset.
+        // Keep the object inactive until the project UI map is assigned, or OnEnable assigns the defaults and throws.
+        internal static GameObject AddEventSystem()
+        {
+            var events = new GameObject("EventSystem");
+            events.SetActive(false);
+            events.AddComponent<EventSystem>();
+            var module = events.AddComponent<InputSystemUIInputModule>();
+            InputActionAsset asset = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/Settings/InputSystem_Actions.inputactions");
+            if (asset != null)
+            {
+                module.actionsAsset = asset;
+                module.point = InputActionReference.Create(asset.FindAction("UI/Point", true));
+                module.move = InputActionReference.Create(asset.FindAction("UI/Navigate", true));
+                module.submit = InputActionReference.Create(asset.FindAction("UI/Submit", true));
+                module.cancel = InputActionReference.Create(asset.FindAction("UI/Cancel", true));
+                module.leftClick = InputActionReference.Create(asset.FindAction("UI/Click", true));
+                module.middleClick = InputActionReference.Create(asset.FindAction("UI/MiddleClick", true));
+                module.rightClick = InputActionReference.Create(asset.FindAction("UI/RightClick", true));
+                module.scrollWheel = InputActionReference.Create(asset.FindAction("UI/ScrollWheel", true));
+                module.trackedDevicePosition = InputActionReference.Create(asset.FindAction("UI/TrackedDevicePosition", true));
+                module.trackedDeviceOrientation = InputActionReference.Create(asset.FindAction("UI/TrackedDeviceOrientation", true));
+            }
+            events.SetActive(true);
+            return events;
+        }
+
         internal static void Save(Scene s, string scenePath)
         {
-            var events = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-            events.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
+            AddEventSystem();
             EditorSceneManager.SaveScene(s.Unity, scenePath);
             var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
             if (!scenes.Exists(e => e.path == scenePath)) scenes.Add(new EditorBuildSettingsScene(scenePath, true));

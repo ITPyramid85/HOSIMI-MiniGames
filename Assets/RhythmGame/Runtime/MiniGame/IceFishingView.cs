@@ -23,8 +23,12 @@ namespace RhythmGame
         private int shown = -1, stacked, restPad = IceChart.Center, nextSide = IceChart.Right;
         private const float RestSeconds = .6f;
         private static float HalfBeat { get { return (float)(IceChart.BeatSeconds * .5); } }
-        private Coroutine swing, blow, step, plunge;
-        private float settledUntil;
+        private Coroutine swing, blow, step, plunge, queue;
+        // The fish may not leave its ice before settledUntil. A later fish waits for it instead of cutting the swim short.
+        private float settledUntil, queuedHold;
+        private int queued = -1, heading = -1;
+        private const float RiseSeconds = .25f;
+        private bool leisure = true;
         public event Action<int> Pressed;
 
         private void Awake()
@@ -37,10 +41,14 @@ namespace RhythmGame
                 hammer.anchoredPosition = hammerHome;
                 SetHammer(Raised);
             }
+            // Left, middle and right ice are pads 4, 5 and 8. The scene's own value has been wrong before.
+            int[] pads = { IceChart.Left, IceChart.Center, IceChart.Right };
             for (int i = 0; i < holes.Length; i++)
             {
                 IceHole hole = holes[i].GetComponent<IceHole>();
-                if (hole != null) hole.Pressed += OnHole;
+                if (hole == null) hole = holes[i].gameObject.AddComponent<IceHole>();
+                if (i < pads.Length) hole.Bind(pads[i]);
+                hole.Pressed += OnHole;
             }
             Clear(new bool[IceChart.SpeciesCount]);
         }
@@ -50,8 +58,9 @@ namespace RhythmGame
         public void Clear(bool[] known)
         {
             if (swinging()) StopAllCoroutines();
-            swing = blow = step = plunge = null;
-            shown = -1;
+            swing = blow = step = plunge = queue = null;
+            shown = queued = heading = -1;
+            SetFishAlpha(1f);
             stacked = 0;
             restPad = IceChart.Center;
             nextSide = IceChart.Right;
@@ -78,24 +87,46 @@ namespace RhythmGame
             SetCaught(0);
         }
 
+        // The run is timed, so the row of six species under the ice is not shown.
         public void ShowDex(bool[] known)
         {
+            if (dexCaption != null) dexCaption.gameObject.SetActive(false);
             if (dex == null) return;
             for (int i = 0; i < dex.Length; i++)
-                if (dex[i] != null) dex[i].color = Color.white;
+                if (dex[i] != null) dex[i].gameObject.SetActive(false);
         }
+
+        // Before 1:30 the wander and the getaway take half again as long. The approach uses the longer lead and still arrives on the beat.
+        public void SetPace(bool leisurely) { leisure = leisurely; }
 
         public void Approach(BeatCue cue, float secondsToBeat)
         {
-            float half = WindowHalf(cue);
-            if (cue.Variant == shown && fish.gameObject.activeSelf && cue.Kind != CueKind.Forbidden)
+            float hold = Time.unscaledTime + Mathf.Max(0f, secondsToBeat) + WindowHalf(cue);
+            if (cue.Kind != CueKind.Forbidden)
             {
-                settledUntil = Mathf.Max(settledUntil, Time.unscaledTime + Mathf.Max(0f, secondsToBeat) + half);
-                return;
+                // A big fish's second strike: the same fish stays where it is a little longer.
+                if (cue.Variant == queued) { queuedHold = Mathf.Max(queuedHold, hold); return; }
+                if (cue.Variant == shown && queued < 0 && fish.gameObject.activeSelf)
+                {
+                    settledUntil = Mathf.Max(settledUntil, hold);
+                    return;
+                }
             }
-            shown = cue.Variant;
+            queued = cue.Variant;
+            queuedHold = hold;
+            if (queue != null) StopCoroutine(queue);
+            queue = StartCoroutine(Queue(cue, Time.unscaledTime + Mathf.Max(.2f, secondsToBeat)));
+        }
+
+        private IEnumerator Queue(BeatCue cue, float beatAt)
+        {
+            while (Time.unscaledTime < settledUntil) yield return null;
             if (swing != null) StopCoroutine(swing);
-            swing = StartCoroutine(Swim(cue, Mathf.Max(.2f, secondsToBeat)));
+            shown = cue.Variant;
+            float hold = queuedHold;
+            queued = -1;
+            queue = null;
+            swing = StartCoroutine(Swim(cue, beatAt, hold));
         }
 
         public void Chop(int pad)
@@ -174,7 +205,7 @@ namespace RhythmGame
             shown = -1;
             settledUntil = 0f;
             if (swing != null) StopCoroutine(swing);
-            swing = null;
+            shown = heading = -1;
             fish.gameObject.SetActive(false);
             fish.anchoredPosition = Inside(pad);
             restPad = pad;
@@ -193,6 +224,8 @@ namespace RhythmGame
 
         public void Escape(int pad)
         {
+            // Already swimming to the next fish's ice: that swim is the getaway.
+            if (heading >= 0 && heading != pad) return;
             if (swing != null) StopCoroutine(swing);
             swing = StartCoroutine(Flee());
         }
@@ -203,15 +236,34 @@ namespace RhythmGame
             yield return Wander();
         }
 
-        // One catch out of the way, the next fish shows up on a neighbouring ice.
+        // One catch out of the way, the next fish rises in the same hole and swims on to the neighbouring ice.
         private IEnumerator Resurface()
         {
             float start = Time.unscaledTime;
             while (Time.unscaledTime < start + .5f) yield return null;
-            restPad = Neighbour();
             fish.anchoredPosition = Inside(restPad);
-            fish.gameObject.SetActive(true);
+            yield return Rise();
             yield return Wander();
+        }
+
+        private IEnumerator Rise()
+        {
+            fish.gameObject.SetActive(true);
+            float start = Time.unscaledTime;
+            while (Time.unscaledTime < start + RiseSeconds)
+            {
+                SetFishAlpha(Mathf.InverseLerp(start, start + RiseSeconds, Time.unscaledTime));
+                yield return null;
+            }
+            SetFishAlpha(1f);
+        }
+
+        private void SetFishAlpha(float alpha)
+        {
+            if (fishImage == null) return;
+            Color c = fishImage.color;
+            c.a = alpha;
+            fishImage.color = c;
         }
 
         // rise: he shivers in the water and climbs back out while the fish keeps swimming.
@@ -221,10 +273,11 @@ namespace RhythmGame
             if (!rise)
             {
                 if (swing != null) StopCoroutine(swing);
-                swing = null;
+                if (queue != null) StopCoroutine(queue);
+                swing = queue = null;
+                queued = -1;
             }
             if (step != null) StopCoroutine(step);
-            step = null;
             if (plunge != null) StopCoroutine(plunge);
             if (fisherImage != null && fisherWet != null) fisherImage.sprite = fisherWet;
             plunge = StartCoroutine(rise ? FallAndClimb(Hole(pad)) : Drop(Hole(pad)));
@@ -288,7 +341,7 @@ namespace RhythmGame
             return holes[index];
         }
 
-        private bool swinging() { return swing != null || blow != null || step != null || plunge != null; }
+        private bool swinging() { return swing != null || blow != null || step != null || plunge != null || queue != null; }
 
         private IEnumerator StepTo(RectTransform hole)
         {
@@ -378,27 +431,30 @@ namespace RhythmGame
             return cue != null && cue.GoodMs > 0 ? (float)(cue.GoodMs / 1000.0) : RestSeconds * .5f;
         }
 
-        private IEnumerator Swim(BeatCue cue, float seconds)
+        private IEnumerator Swim(BeatCue cue, float beatAt, float hold)
         {
             float half = WindowHalf(cue);
-            float beatAt = Time.unscaledTime + Mathf.Max(0f, seconds);
-            while (Time.unscaledTime < settledUntil) yield return null;
+            heading = cue.Pad;
+            settledUntil = Mathf.Max(settledUntil, hold);
+            if (!fish.gameObject.activeSelf || (fishImage != null && fishImage.color.a < 1f))
+            {
+                if (!fish.gameObject.activeSelf) fish.anchoredPosition = Inside(restPad);
+                yield return Rise();
+            }
             float remain = Mathf.Max(.08f, beatAt - Time.unscaledTime);
             float travel = Mathf.Max(.08f, remain - half);
             Vector2 target = Inside(cue.Pad);
-            if (!fish.gameObject.activeSelf) fish.anchoredPosition = Inside(restPad);
             Vector2 from = fish.anchoredPosition;
             fish.gameObject.SetActive(true);
             fish.localScale = new Vector3(target.x >= from.x ? 1f : -1f, 1f, 1f);
-            // The tell: over the last half beat the fish slows right down before it stops.
             float slow = Mathf.Min(HalfBeat, travel * .5f);
             Vector2 edge = Vector2.Lerp(from, target, .86f);
             yield return Glide(from, edge, travel - slow);
             yield return Glide(edge, target, slow);
             restPad = cue.Pad;
             nextSide = cue.Pad == IceChart.Right ? IceChart.Right : IceChart.Left;
-            settledUntil = Mathf.Max(settledUntil, beatAt + half);
             while (Time.unscaledTime < settledUntil) yield return null;
+            heading = -1;
             if (cue.Kind == CueKind.Forbidden) yield return DartAway();
             yield return Wander();
         }
@@ -413,7 +469,7 @@ namespace RhythmGame
                 int next = Neighbour();
                 Vector2 from = fish.anchoredPosition, to = Inside(next);
                 fish.localScale = new Vector3(to.x >= from.x ? 1f : -1f, 1f, 1f);
-                yield return Glide(from, to, .4f);
+                yield return Glide(from, to, Hop(.4f));
                 restPad = next;
             }
         }
@@ -430,6 +486,8 @@ namespace RhythmGame
             fish.anchoredPosition = to;
         }
 
+        private float Hop(float seconds) { return leisure ? seconds * (float)IceChart.SlowSwim : seconds; }
+
         // A fish that got away slips to the next ice on the route and keeps playing there.
         private IEnumerator DartAway()
         {
@@ -438,7 +496,7 @@ namespace RhythmGame
             Vector2 to = Inside(next);
             fish.gameObject.SetActive(true);
             fish.localScale = new Vector3(to.x >= from.x ? 1f : -1f, 1f, 1f);
-            yield return Glide(from, to, .28f);
+            yield return Glide(from, to, Hop(.28f));
             restPad = next;
         }
 
@@ -484,5 +542,6 @@ namespace RhythmGame
         {
             if (eventData.button == PointerEventData.InputButton.Left && Pressed != null) Pressed(pad);
         }
+        public void Bind(int value) { pad = value; }
     }
 }

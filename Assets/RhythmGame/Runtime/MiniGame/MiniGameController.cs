@@ -301,6 +301,14 @@ namespace RhythmGame
             else flashes.Play(PadSpot[pad], kind);
         }
 
+        // A burst at a world point, such as a club head the moment it meets the cloth.
+        protected void FlashAt(Vector3 world, PadFlashPool.Kind kind)
+        {
+            if (flashes == null) return;
+            Vector3 local = ((RectTransform)flashes.transform).InverseTransformPoint(world);
+            flashes.Play(new Vector2(local.x, local.y), kind);
+        }
+
         // The prompt shrinks its three lines into the body box and turns truncation on, which hides the
         // drumstick line on the result. The result keeps the time line and draws the counted sticks under it.
         private void FitBody(bool result)
@@ -643,6 +651,12 @@ namespace RhythmGame
             return combo > 1 ? combo + "\nCOMBO" : "";
         }
 
+        protected void PlaceJudgement(Vector2 position)
+        {
+            if (judgementText == null) return;
+            judgementText.rectTransform.anchoredPosition = position;
+        }
+
         private void ShowJudgement(string text, Color color)
         {
             judgementText.text = text;
@@ -743,7 +757,8 @@ namespace RhythmGame
             RectTransform rect = completeButton.GetComponent<RectTransform>();
             rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
             rect.pivot = new Vector2(.5f, .5f);
-            rect.anchoredPosition = new Vector2(500f, 300f);
+            // The clock sits at y 300. The button used to cover its right end.
+            rect.anchoredPosition = new Vector2(500f, 240f);
             rect.sizeDelta = new Vector2(180f, 56f);
             Text label = completeButton.GetComponentInChildren<Text>();
             if (label != null) label.text = Strings.T("minigame.complete");

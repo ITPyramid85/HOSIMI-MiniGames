@@ -23,7 +23,11 @@ namespace RhythmGame.Tests
             Assert.IsTrue(cues.TrueForAll(c => c.Pad == IceChart.Left || c.Pad == IceChart.Center || c.Pad == IceChart.Right));
             int feints = cues.FindAll(c => c.Kind == CueKind.Forbidden && IceChart.FishOf(c.Variant) < 8).Count;
             Assert.AreEqual(2, feints, "Two of each school of eight pretend to stop.");
-            Assert.IsTrue(cues.TrueForAll(c => c.Time < IceChart.RunSeconds), "Every fish is inside the two minutes.");
+            Assert.AreEqual(150, IceChart.RunSeconds, "The ice lasts two and a half minutes.");
+            Assert.Greater(IceChart.SwimLead(10), IceChart.SwimLead(90), "The opening crossing is a little slower.");
+            Assert.AreEqual(IceChart.UsualLead, IceChart.SwimLead(90), .001, "From 1:30 the fish crosses at the usual pace.");
+            Assert.AreEqual(IceChart.UsualLead, IceChart.SwimLead(149), .001);
+            Assert.IsTrue(cues.TrueForAll(c => c.Time < IceChart.RunSeconds), "Every fish is inside the two and a half minutes.");
             Assert.Greater(cues[cues.Count - 1].Time, IceChart.RunSeconds - 5, "Fish keep coming to the end.");
             var big = new HashSet<int>();
             foreach (BeatCue cue in cues)

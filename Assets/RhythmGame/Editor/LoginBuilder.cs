@@ -83,8 +83,7 @@ namespace RhythmGame.Editor
             PixelMenuBuilder.Assign(controller, "googleButton", google, "appleButton", apple, "guestButton", guest, "startButton", start,
                 "tagline", tagline, "accountText", account, "statusText", status, "noteText", note, "group", group, "music", music);
             PixelMenuBuilder.AssignArray(controller, "languageButtons", languages);
-            var events = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-            events.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
+            MiniGameSceneBuilder.AddEventSystem();
             EditorSceneManager.SaveScene(scene, ScenePath);
             MakeFirstScene();
             AssetDatabase.SaveAssets();
