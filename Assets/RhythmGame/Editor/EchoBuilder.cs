@@ -94,8 +94,8 @@ namespace RhythmGame.Editor
             WriteLaugh(PathOf("EchoLaugh"));
 
             EchoController controller = MiniGameSceneBuilder.Finish<EchoController>(s, MusicPath, 32);
-            // The clock's stage ladder is not this game's three stages. The five lives stay, and they fall.
-            string[] unused = { "Scanlines", "Stage", "StageBack", "StageFill", "Countdown" };
+            // The clock's stage ladder is not this game's three stages. The minute bar stays; the five lives fall.
+            string[] unused = { "Scanlines", "Stage", "Countdown" };
             foreach (string name in unused)
             {
                 Transform spare = s.Root.Find(name);

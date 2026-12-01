@@ -29,9 +29,14 @@ namespace RhythmGame
         public override string GameId { get { return "echo"; } }
         protected override string TitleKey { get { return "echo.title"; } }
         protected override string[] PromptKeys { get { return new[] { "echo.prompt_what", "echo.prompt_when", "echo.prompt_twist" }; } }
-        // Every round of every stage echoed is a win, though the run ends long before the clear time.
-        protected override string GameOverKey { get { return LastStage && StageDone ? "echo.done" : "echo.lose"; } }
+        // Hearts gone is a loss. Lasting the minute is a clear, whether or not every stage was echoed.
+        protected override string GameOverKey { get { return "echo.lose"; } }
         protected override double Bpm { get { return EchoChart.Bpm; } }
+        // One minute, then the result. The shared clock would print STAGE 2 at 45s; this game never does.
+        private const double RunSeconds = 60;
+        protected override double ClearAtSeconds { get { return RunSeconds; } }
+        protected override double StageProgress { get { return System.Math.Min(1, PlayedSeconds / ClearAtSeconds); } }
+        protected override int DisplayStage { get { return 1; } }
         protected override bool PlaysJudgementAudio { get { return false; } }
         protected override bool DeferGameOver { get { return true; } }
         protected override int[] PadsFor(int stage) { return EchoChart.PadsIn(stage); }
@@ -214,7 +219,7 @@ namespace RhythmGame
             nextTime = time + .7;
             if (!StageDone) return;
             // The stage is cleared. The next one opens its pads; past the last, its longest phrases keep coming
-            // until the 8 minutes are up.
+            // until the minute is up.
             if (LastStage) return;
             advancing = true;
             nextTime = time + 1.9;
