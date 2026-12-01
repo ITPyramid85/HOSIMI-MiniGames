@@ -758,8 +758,8 @@ namespace RhythmGame
             rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
             rect.pivot = new Vector2(.5f, .5f);
             // The clock sits at y 300. The button used to cover its right end.
-            rect.anchoredPosition = new Vector2(500f, 240f);
-            rect.sizeDelta = new Vector2(180f, 56f);
+            rect.anchoredPosition = new Vector2(500f, 250f);
+            rect.sizeDelta = new Vector2(180f, 52f);
             Text label = completeButton.GetComponentInChildren<Text>();
             if (label != null) label.text = Strings.T("minigame.complete");
             completeButton.gameObject.SetActive(false);
