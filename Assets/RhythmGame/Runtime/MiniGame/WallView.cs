@@ -188,7 +188,7 @@ namespace RhythmGame
         public void SetWater(int gap, int meters)
         {
             float danger = (WallChart.StartGap - gap) / (float)WallChart.StartGap;
-            float climb = Mathf.Clamp01(meters / 40f);
+            float climb = Mathf.Clamp01(meters / (float)WallChart.ClimbMeters);
             waterTarget = Mathf.Max(60f, WaterSafe + WaterReach * danger);
             waterHeightTarget = Mathf.Lerp(WaterLow, WaterHigh, Mathf.Clamp01(climb * 0.75f + danger * 0.35f));
         }

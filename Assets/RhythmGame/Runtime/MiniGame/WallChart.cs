@@ -4,14 +4,24 @@ using System.Collections.Generic;
 namespace RhythmGame
 {
     // Game 10. Thin walls are one S, medium walls one D, thick walls two or three C beats, a chest is Q.
-    // The water creeps one cell forward every four beats on its own. Each broken wall wins a cell back,
-    // a miss gives one away, and a chest broken with the crash buys extra room.
+    // The run is two and a half minutes. At 1:00 and again at 2:00 the next wall arrives a little sooner.
+    // The water creeps one cell forward every four beats on its own, slower than a clean wall, so accurate
+    // play stays ahead for the whole run. Each broken wall wins a cell back, a miss gives one away,
+    // and a chest broken with the crash buys extra room. A miss also costs half a heart.
     public static class WallChart
     {
         public const double Bpm = 100;
         public const double BeatSeconds = 60.0 / Bpm;
         public const double CruiseGap = BeatSeconds * 2;
         public const double FirstCue = 2;
+        // One continuous run. Each full minute the next wall comes a little sooner:
+        // two beats in the first minute, one and three quarters in the second, one and a half after 2:00.
+        public const double RunSeconds = 150;
+        public const double HasteAt = 60, FasterAt = 120;
+        public const double QuickGap = BeatSeconds * 1.75;
+        public const double FastGap = BeatSeconds * 1.5;
+        // Broken walls in a full run. The wave climbs this far, so it fills across the two and a half minutes.
+        public const int ClimbMeters = 110;
         // Slow enough that a three-beat thick wall still breaks even, so only misses lose ground.
         public const double CreepSeconds = BeatSeconds * 4;
         public const int StartGap = 5;
@@ -56,13 +66,20 @@ namespace RhythmGame
 
         public static bool Unlocked(PlayerData player) { return RecordedTimes(player) >= TimesToOpen; }
 
+        // `at` is the time the previous wall's last hit landed.
+        public static double WallGap(double at)
+        {
+            if (at >= FasterAt) return FastGap;
+            return at >= HasteAt ? QuickGap : CruiseGap;
+        }
+
         public static List<BeatCue> Generate(int seed)
         {
             var random = new Random(seed);
             var cues = new List<BeatCue>();
             double time = FirstCue;
             int serial = 0;
-            while (time < StageTable.ClearSeconds - BeatSeconds)
+            while (time < RunSeconds - BeatSeconds)
             {
                 int roll = random.Next(10);
                 int pad = MidPad, need = 1;
@@ -71,20 +88,21 @@ namespace RhythmGame
                 else if (roll < 4) pad = ThinPad;
                 else if (roll < 8) pad = MidPad;
                 else { pad = ThickPad; need = 2 + random.Next(2); }
-                if (time + (need - 1) * BeatSeconds >= StageTable.ClearSeconds) break;
+                if (time + (need - 1) * BeatSeconds >= RunSeconds) break;
                 serial++;
                 int variant = serial * 10 + need;
+                double last = time;
                 for (int hit = 0; hit < need; hit++)
                 {
-                    double at = time + hit * BeatSeconds;
-                    Stage stage = StageTable.At(at);
+                    last = time + hit * BeatSeconds;
+                    Stage stage = StageTable.At(last);
                     cues.Add(new BeatCue
                     {
-                        Index = cues.Count, Time = at, Pad = pad, Kind = kind, Variant = variant,
+                        Index = cues.Count, Time = last, Pad = pad, Kind = kind, Variant = variant,
                         PerfectMs = stage.PerfectMs, GoodMs = stage.GoodMs
                     });
                 }
-                time += (need - 1) * BeatSeconds + CruiseGap;
+                time = last + WallGap(last);
             }
             return cues;
         }

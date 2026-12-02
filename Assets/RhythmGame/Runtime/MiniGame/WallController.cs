@@ -16,6 +16,11 @@ namespace RhythmGame
         private float musicLoud = 1f;
         private double heardOffset;
         private Coroutine pending;
+        // The beat the drums last signalled. It stays answerable until the next signal, not just the judge's window:
+        // on its beat it leaves the judge, and only the next signal (or a long silence) turns it into a miss.
+        private BeatCue signalled;
+        private double signalledBeat;
+        private bool signalTaken;
 
         public override string GameId { get { return "wall"; } }
         protected override string TitleKey { get { return "wall.title"; } }
@@ -26,6 +31,10 @@ namespace RhythmGame
         protected override bool DeferGameOver { get { return true; } }
         protected override double LeadSeconds { get { return 0.5; } }
         protected override int[] PadsFor(int stage) { return WallChart.Pads; }
+        // Two and a half minutes, then the result. The shared clock would banner a new stage at 45s.
+        protected override double ClearAtSeconds { get { return WallChart.RunSeconds; } }
+        protected override int DisplayStage { get { return 1; } }
+        protected override double StageProgress { get { return System.Math.Min(1, PlayedSeconds / ClearAtSeconds); } }
 
         protected override RectTransform FlashTarget(int pad) { return view != null ? view.Drum(pad) : null; }
 
@@ -49,6 +58,8 @@ namespace RhythmGame
             got = 0;
             creeps = 0;
             failed = false;
+            signalled = null;
+            signalTaken = false;
             flood = new WallChart.Flood();
             if (pending != null) StopCoroutine(pending);
             List<BeatCue> chart = WallChart.Generate(seed);
@@ -71,9 +82,14 @@ namespace RhythmGame
 
         protected override void Update()
         {
+            if (!IsPaused && State == MiniGameState.Playing) TakeSignal();
             base.Update();
             if (IsPaused || flood == null || State != MiniGameState.Playing) return;
+            // After the last wall there is no next signal, so a long silence closes it.
+            if (signalled != null && SongTime > signalledBeat + WallChart.CruiseGap) ExpireSignal();
             Rise();
+            // A miss already took half a heart. With none left the run ends, even while the runner is still ahead of the water.
+            if (!ended && Score != null && Score.IsOver) Drown();
             SyncDangerAudio();
         }
 
@@ -88,7 +104,7 @@ namespace RhythmGame
                 return;
             }
             float danger = FloodDanger(flood);
-            float creep = Mathf.Clamp01(flood.Meters / 48f) * 0.08f;
+            float creep = Mathf.Clamp01(flood.Meters / (float)WallChart.ClimbMeters) * 0.08f;
             float target = Mathf.Clamp01(0.02f + danger * (0.96f - creep) + creep);
             floodAudio.volume = Mathf.MoveTowards(floodAudio.volume, target, Time.deltaTime * 2.2f);
             if (music != null)
@@ -112,12 +128,40 @@ namespace RhythmGame
             if (flood.Submerged) Drown();
         }
 
+        // On its beat the signalled cue leaves the judge, whose window would close long before the next signal.
+        private void TakeSignal()
+        {
+            if (signalled == null || signalTaken || Judge == null) return;
+            if (Judge.IsResolved(signalled)) { signalled = null; return; }
+            if (SongTime < signalledBeat) return;
+            signalTaken = true;
+            BeatCue cue = signalled;
+            Judge.Abandon(c => c == cue);
+        }
+
+        // The next signal has come with no press on this one: that beat is missed.
+        private void ExpireSignal()
+        {
+            BeatCue cue = signalled;
+            if (cue == null) return;
+            bool open = signalTaken || (Judge != null && !Judge.IsResolved(cue));
+            if (!signalTaken && Judge != null && open) Judge.Abandon(c => c == cue);
+            signalled = null;
+            signalTaken = false;
+            if (open) Report(new CueResult { Cue = cue, Pad = cue.Pad, Outcome = CueOutcome.Missed, Grade = HitGrade.Miss, OffsetMs = double.NaN });
+        }
+
         protected override void PresentCue(BeatCue cue, float secondsToBeat)
         {
             if (ended || cue == null) return;
+            ExpireSignal();
+            if (ended) return;
             int wall = cue.Variant / 10;
             if (wall < previewed) return;
             if (failed && wall == wallId) return;
+            signalled = cue;
+            signalledBeat = SongTime + secondsToBeat;
+            signalTaken = false;
             heardOffset = SongTime - (cue.Time - secondsToBeat);
             ShowUpcoming(cue);
             if (view != null)
@@ -142,9 +186,10 @@ namespace RhythmGame
             bool spent = failed && result.Cue != null && result.Cue.Variant / 10 == wallId;
             if (ended || spent) { result.Outcome = CueOutcome.ForbiddenAvoided; return result; }
             if (result.Outcome != CueOutcome.EmptyHit || Judge == null) return result;
-            BeatCue lit = LitCue(result.Pad);
+            BeatCue lit = signalled != null && signalled.Pad == result.Pad ? signalled : LitCue(result.Pad);
             if (lit == null) return result;
             Judge.Abandon(c => c == lit);
+            if (lit == signalled) { signalled = null; signalTaken = false; }
             double offsetMs = (SongTime - heardOffset - lit.Time) * 1000;
             double perfect = lit.PerfectMs > 0 ? lit.PerfectMs : 80;
             return new CueResult
@@ -172,6 +217,7 @@ namespace RhythmGame
         protected override void ShowOutcome(CueResult result)
         {
             if (ended || result == null || result.Cue == null) return;
+            if (result.Cue == signalled) { signalled = null; signalTaken = false; }
             int wall = result.Cue.Variant / 10;
             int need = result.Cue.Variant % 10;
             if (wall != wallId)
@@ -201,6 +247,7 @@ namespace RhythmGame
                 return;
             }
             if (result.Outcome != CueOutcome.Missed) return;
+            // The shared score has already taken half a heart for this miss.
             failed = true;
             flood.Resolve(false, false);
             if (view != null)

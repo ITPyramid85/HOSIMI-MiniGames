@@ -59,7 +59,7 @@ namespace RhythmGame.Tests
                 {
                     BeatCue cue = cues[i];
                     Assert.GreaterOrEqual(cue.Time, 2);
-                    Assert.Less(cue.Time, StageTable.ClearSeconds);
+                    Assert.Less(cue.Time, WallChart.RunSeconds);
                     Stage stage = StageTable.At(cue.Time);
                     Assert.AreEqual(stage.GoodMs, cue.GoodMs);
                     Assert.AreEqual(stage.PerfectMs, cue.PerfectMs);
@@ -79,7 +79,7 @@ namespace RhythmGame.Tests
                     int need = group[0].Variant % 10;
                     int pad = group[0].Pad;
                     Assert.AreEqual(need, group.Count);
-                    if (previous >= 0) Assert.AreEqual(WallChart.CruiseGap, group[0].Time - previous, 1e-6);
+                    if (previous >= 0) Assert.AreEqual(WallChart.WallGap(previous), group[0].Time - previous, 1e-6);
                     previous = group[group.Count - 1].Time;
                     for (int h = 0; h < group.Count; h++)
                     {
@@ -148,8 +148,36 @@ namespace RhythmGame.Tests
                 flood.Resolve(true, chest);
                 walls++;
             }
-            Assert.Greater(creeps, 100, "The water keeps rising through the whole run.");
+            Assert.Greater(cues[cues.Count - 1].Time, WallChart.HasteAt, "The walls keep coming after 1:30.");
+            Assert.Greater(cues[cues.Count - 1].Time, WallChart.RunSeconds - 4, "The chart fills the two and a half minutes.");
+            Assert.Greater(creeps, 40, "The water keeps rising through the whole run.");
             Assert.AreEqual(walls, flood.Meters);
+        }
+
+        [Test]
+        public void TheRunLastsTwoAndAHalfMinutesAndSpeedsUpEachMinute()
+        {
+            Assert.AreEqual(150, WallChart.RunSeconds);
+            Assert.AreEqual(60, WallChart.HasteAt);
+            Assert.AreEqual(120, WallChart.FasterAt);
+            Assert.AreEqual(WallChart.CruiseGap, WallChart.WallGap(WallChart.HasteAt - 0.01), 1e-9);
+            Assert.AreEqual(WallChart.QuickGap, WallChart.WallGap(WallChart.HasteAt), 1e-9);
+            Assert.AreEqual(WallChart.FastGap, WallChart.WallGap(WallChart.FasterAt), 1e-9);
+            Assert.Less(WallChart.QuickGap, WallChart.CruiseGap);
+            Assert.Less(WallChart.FastGap, WallChart.QuickGap);
+            List<BeatCue> cues = WallChart.Generate(3);
+            Assert.Greater(cues[cues.Count - 1].Time, WallChart.RunSeconds - 4);
+            bool first = false, second = false, third = false;
+            for (int i = 1; i < cues.Count; i++)
+            {
+                if (cues[i].Variant / 10 == cues[i - 1].Variant / 10) continue;
+                double gap = cues[i].Time - cues[i - 1].Time;
+                double at = cues[i - 1].Time;
+                if (at < WallChart.HasteAt) { first = true; Assert.AreEqual(WallChart.CruiseGap, gap, 1e-6); }
+                else if (at < WallChart.FasterAt) { second = true; Assert.AreEqual(WallChart.QuickGap, gap, 1e-6); }
+                else { third = true; Assert.AreEqual(WallChart.FastGap, gap, 1e-6); }
+            }
+            Assert.IsTrue(first && second && third);
         }
 
         [Test]
