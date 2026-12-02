@@ -83,6 +83,8 @@ namespace RhythmGame
         protected virtual double StageProgress { get { return StageTable.ProgressIn(played); } }
         // Surviving to this time opens the clear dialog. Every game is the shared 8-minute run.
         protected virtual double ClearAtSeconds { get { return StageTable.ClearSeconds; } }
+        // False while a game keeps running after its chart is resolved. The clock alone must not finish it.
+        protected virtual bool EndsWhenChartClears { get { return true; } }
         protected virtual int RewardStage { get { return Stage.Number; } }
         protected abstract List<BeatCue> Generate(int seed);
         // A cue's lead-in has started: it reaches its beat in secondsToBeat (on the heard clock).
@@ -479,7 +481,7 @@ namespace RhythmGame
             played = Math.Max(played, Math.Min(songTime, ClearAtSeconds));
             RefreshProgress();
 
-            if (played < ClearAtSeconds) return;
+            if (played < ClearAtSeconds || !EndsWhenChartClears) return;
 
             // Cues a game queued past the clear time are not part of the run and must not cost a life.
             double clearAt = ClearAtSeconds;

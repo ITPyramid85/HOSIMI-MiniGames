@@ -338,11 +338,8 @@ namespace RhythmGame
         {
             int pad = RaceChart.SprintPad;
             if (drums == null || pad >= drums.Length || drums[pad] == null) return;
-            RectTransform rect = drums[pad].rectTransform;
-            rect.anchoredPosition = new Vector2(0f, -210f);
-            restScale[pad] = new Vector3(2.1f, 2.1f, 1f);
-            rect.localScale = restScale[pad];
-            rect.SetAsLastSibling();
+            // It stays in the row with the fourth and fifth drums. Only the dim lifts.
+            drums[pad].rectTransform.SetAsLastSibling();
             if (groups[pad] != null) groups[pad].alpha = 1f;
         }
 
@@ -446,7 +443,8 @@ namespace RhythmGame
 
         private static float X(float count)
         {
-            return Mathf.Lerp(-480f, 400f, Mathf.Clamp01(count / RaceChart.FinishSteps));
+            // 448 is the finish flag. Full steps stand on it; anything short stops short of it.
+            return Mathf.Lerp(-480f, 448f, Mathf.Clamp01(count / RaceChart.FinishSteps));
         }
 
         private sealed class RacePad : MonoBehaviour, IPointerDownHandler

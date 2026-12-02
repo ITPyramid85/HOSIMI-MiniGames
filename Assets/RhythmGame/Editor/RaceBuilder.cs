@@ -72,7 +72,7 @@ namespace RhythmGame.Editor
             var drums = new Image[8];
             drums[RaceChart.LeftPad] = Drum(field, art, "DrumS", new Vector2(-200f, -268f), "S", false);
             drums[RaceChart.RightPad] = Drum(field, art, "DrumD", new Vector2(-20f, -268f), "D", false);
-            drums[RaceChart.SprintPad] = Drum(field, art, "DrumZ", new Vector2(160f, -300f), "Z", true);
+            drums[RaceChart.SprintPad] = Drum(field, art, "DrumZ", new Vector2(160f, -268f), "Z", true);
             drums[RaceChart.SprintPad].GetComponent<CanvasGroup>().alpha = 0.38f;
             Shape("Drummer", field, art["circle"], new Vector2(-110f, -176f), new Vector2(72f, 72f), Skin);
             Shape("DrummerHair", field, art["circle"], new Vector2(-110f, -146f), new Vector2(58f, 22f), HairLeft);
@@ -192,9 +192,9 @@ namespace RhythmGame.Editor
             Image hit = Shape(name, parent, art["circle"], position, new Vector2(96f, 64f), new Color(1f, 1f, 1f, 0f));
             hit.raycastTarget = true;
             hit.gameObject.AddComponent<CanvasGroup>();
-            Shape("Body", hit.transform, art["stadium"], new Vector2(0f, -8f), snare ? new Vector2(84f, 28f) : new Vector2(84f, 44f), Maroon);
-            Shape("Top", hit.transform, art["circle"], new Vector2(0f, snare ? 2f : 10f), new Vector2(90f, snare ? 26f : 32f), snare ? Gold : Cream);
-            PixelText.Mark(PixelMenuBuilder.Label("Key", hit.transform, key, new Vector2(0f, snare ? 2f : 10f), new Vector2(48f, 24f), 16, Ink, TextAnchor.MiddleCenter));
+            Shape("Body", hit.transform, art["stadium"], new Vector2(0f, -8f), new Vector2(84f, 44f), Maroon);
+            Shape("Top", hit.transform, art["circle"], new Vector2(0f, 10f), new Vector2(90f, 32f), snare ? Gold : Cream);
+            PixelText.Mark(PixelMenuBuilder.Label("Key", hit.transform, key, new Vector2(0f, 10f), new Vector2(48f, 24f), 16, Ink, TextAnchor.MiddleCenter));
             Button button = hit.gameObject.AddComponent<Button>();
             button.targetGraphic = hit;
             ColorBlock colors = button.colors;

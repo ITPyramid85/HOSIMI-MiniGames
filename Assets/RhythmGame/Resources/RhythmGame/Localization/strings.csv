@@ -145,7 +145,7 @@ games.not_played,还没玩过,Not played yet,아직 안 해 봤어요,まだ遊�
 games.race,龟兔赛跑,Tortoise Race,토끼와 거북이,うさぎとかめ
 race.title,龟兔赛跑,Tortoise Race,토끼와 거북이,うさぎとかめ
 race.prompt_what,乌龟踩着鼓点走。完美走两步，打偏就停下。,The turtle steps on the beat. Perfect takes two steps. A miss stops it.,박자에 맞추면 거북이가 한 걸음 갑니다. 퍼펙트면 두 걸음이고 빗나가면 멈춥니다.,拍に合わせてカメが一歩進む。パーフェクトは二歩。外すと止まる。
-race.prompt_when,S 和 D 交替踩拍。终点前 3 秒改成 Z 连打并且速度变成两倍。,Alternate S and D on the beat. The last 3 seconds switch to Z at double speed.,S와 D를 박자에 맞춰 번갈아 칩니다. 결승 전 3초는 Z 연타로 바뀌고 속도가 두 배가 됩니다.,S と D を交互に踏む。ゴール前3秒は Z の連打になり速さは二倍。
+race.prompt_when,S 和 D 交替踩拍。最后 10 秒改成每拍连打 Z。,Alternate S and D on the beat. The last 10 seconds switch to Z on every beat.,S와 D를 박자에 맞춰 번갈아 칩니다. 마지막 10초는 매 박자 Z 연타로 바뀝니다.,S と D を交互に踏む。最後の10秒は毎拍 Z の連打になる。
 race.prompt_twist,兔子会先跑再打盹。那时超车。差一点输掉时它会取笑你。,The rabbit runs ahead and then naps. Pass it then. A narrow loss makes it tease you.,토끼가 앞서가다가 졸면 그때 추월하세요. 아슬아슬하게 지면 토끼가 놀립니다.,ウサギは先に走ってから居眠りする。そのあいだに抜く。わずかな負けではからかわれる。
 race.win,乌龟赢了！,The turtle wins!,거북이가 이겼어요!,カメの勝ち！
 race.lose,兔子先到了。,The rabbit got there first.,토끼가 먼저 도착했어요.,ウサギが先に着いた。

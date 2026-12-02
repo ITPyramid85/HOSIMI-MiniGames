@@ -30,7 +30,7 @@ namespace RhythmGame.Tests
         }
 
         [Test]
-        public void TheSprintIsThreeSecondsOfZAtDoubleSpeed()
+        public void TheSprintIsTheLastStretchOfZAtDoubleSpeed()
         {
             const double now = 20;
             List<BeatCue> cues = RaceChart.Sprint(now);
@@ -53,7 +53,7 @@ namespace RhythmGame.Tests
             Assert.Less(RaceChart.SprintLine, RaceChart.FinishSteps);
             Assert.Greater(RaceChart.SprintLine, RaceChart.NapSteps, "The turtle is past the sleeping rabbit when the sprint starts.");
 
-            // Every walking step is perfect, so the walk alone would overshoot. It stops at the line.
+            // Every walking step is perfect. The turtle stops at the line, and only on the last walking beats.
             int walked = 0;
             double reached = -1;
             foreach (BeatCue cue in RaceChart.Generate())
@@ -61,13 +61,20 @@ namespace RhythmGame.Tests
                 walked = System.Math.Min(RaceChart.SprintLine, walked + RaceChart.Steps(HitGrade.Perfect, false));
                 if (walked >= RaceChart.SprintLine) { reached = cue.Time; break; }
             }
-            Assert.Greater(reached, RaceChart.NapAt);
+            Assert.Greater(reached, RaceChart.WakeAt - RaceChart.CruiseGap * 2,
+                "S and D still move the turtle right up to the wake.");
             Assert.Less(reached, RaceChart.WakeAt);
 
             int left = RaceChart.FinishSteps - RaceChart.SprintLine;
             Assert.AreEqual(left, RaceChart.SprintCues * RaceChart.Steps(HitGrade.Good, true),
-                "An all-good Z roll uses the whole 3 seconds.");
-            Assert.Less(RaceChart.SprintSeconds + 0.17, RaceChart.ChaseSeconds, "Even a late good last Z beats the rabbit.");
+                "Hitting every Z reaches the finish on the last one, at 2:30.");
+            Assert.AreEqual(RaceChart.RunSeconds, RaceChart.WakeAt + RaceChart.SprintCues * RaceChart.SprintGap, .5);
+            Assert.AreEqual(RaceChart.NapSteps,
+                RaceChart.FinishSteps * (RaceChart.NapAt - RaceChart.GoAt) / (RaceChart.RabbitPaceArrival - RaceChart.GoAt), 1,
+                "The rabbit runs at a pace that would finish at 1:20.");
+            Assert.Greater(RaceChart.SprintLine, RaceChart.FinishSteps * 0.9, "By 2:20 a clean walk is nearly at the finish.");
+            Assert.Less(RaceChart.WakeAt + RaceChart.ChaseSeconds, RaceChart.RunSeconds,
+                "The rabbit can reach the line before two and a half minutes.");
         }
 
         [Test]
@@ -96,22 +103,24 @@ namespace RhythmGame.Tests
             double halfway = (RaceChart.GoAt + RaceChart.NapAt) / 2;
             Assert.AreEqual(RaceChart.NapSteps / 2.0, RaceChart.RabbitSteps(halfway, never), 1e-6);
             Assert.AreEqual(RaceChart.NapSteps, RaceChart.RabbitSteps(RaceChart.NapAt, never), 1e-6);
-            Assert.AreEqual(RaceChart.NapSteps, RaceChart.RabbitSteps(60, never), 1e-6);
+            Assert.AreEqual(RaceChart.NapSteps, RaceChart.RabbitSteps(100, never), 1e-6);
 
-            const double sprint = 14;
+            const double sprint = 140;
             Assert.AreEqual(RaceChart.NapSteps, RaceChart.RabbitSteps(sprint, sprint), 1e-6);
             Assert.Greater(RaceChart.RabbitSteps(sprint + 1, sprint), RaceChart.NapSteps);
-            Assert.Less(RaceChart.RabbitSteps(sprint + RaceChart.SprintSeconds, sprint), RaceChart.FinishSteps);
+            Assert.Less(RaceChart.RabbitSteps(sprint + RaceChart.ChaseSeconds * .5, sprint), RaceChart.FinishSteps);
             Assert.AreEqual(RaceChart.FinishSteps, RaceChart.RabbitSteps(sprint + RaceChart.ChaseSeconds, sprint), 1e-6);
         }
 
         [Test]
-        public void StepsDoubleInTheSprintAndWinsUnlockTheShellAndTheCourse()
+        public void TheTurtleKeepsOnePaceAndWinsUnlockTheShellAndTheCourse()
         {
             Assert.AreEqual(2, RaceChart.Steps(HitGrade.Perfect, false));
-            Assert.AreEqual(1, RaceChart.Steps(HitGrade.Good, false));
-            Assert.AreEqual(4, RaceChart.Steps(HitGrade.Perfect, true));
-            Assert.AreEqual(2, RaceChart.Steps(HitGrade.Good, true));
+            Assert.AreEqual(2, RaceChart.Steps(HitGrade.Good, false));
+            Assert.AreEqual(1, RaceChart.Steps(HitGrade.Perfect, true));
+            Assert.AreEqual(1, RaceChart.Steps(HitGrade.Good, true));
+            Assert.AreEqual(RaceChart.Steps(HitGrade.Good, false) / RaceChart.CruiseGap,
+                RaceChart.Steps(HitGrade.Good, true) / RaceChart.SprintGap, 1e-9);
             Assert.AreEqual(0, RaceChart.Steps(HitGrade.Miss, true));
             Assert.AreEqual(0, RaceChart.Course(0));
             Assert.AreEqual(1, RaceChart.Course(1));
@@ -127,7 +136,7 @@ namespace RhythmGame.Tests
 
         private static void AssertWindows(BeatCue cue)
         {
-            Stage stage = StageTable.At(cue.Time);
+            Stage stage = StageTable.Get(1);
             Assert.AreEqual(stage.GoodMs, cue.GoodMs);
             Assert.AreEqual(stage.PerfectMs, cue.PerfectMs);
         }
