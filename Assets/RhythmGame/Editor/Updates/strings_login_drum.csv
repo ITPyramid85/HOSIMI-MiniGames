@@ -36,17 +36,17 @@ pad.name_7,桶鼓3,Tom 3,탐 3,タム3
 pad.name_8,踩镲踏板,Hi-hat pedal,하이햇 페달,ハイハットペダル
 pad.name_9,底鼓,Kick,킥,キック
 pad.calibration,延迟校准,Latency,지연 보정,遅延の調整
-pad.calibration_hint,跟着「嗒」的节拍敲任意鼓垫 10 次,"Strike any pad on each click, 10 times",'딱' 소리에 맞춰 아무 패드나 10번 치세요,「カッ」に合わせてパッドを10回たたこう
+pad.calibration_hint,箭头到达 4 号鼓垫时，敲实物鼓的 4 号垫,Strike pad 4 as each arrow lands on it.,화살표가 4번 패드에 닿을 때 실제 4번 패드를 치세요.,矢印が4番に届いたら実物の4番パッドをたたこう
 pad.needs_drum,连上鼓之后才能校准,Connect the drum to calibrate,드럼을 연결해야 보정할 수 있어요,ドラムをつなぐと調整できます
 pad.current_offset,当前补偿 ,Current offset ,현재 보정 ,今の補正 
 pad.start,开始校准,Calibrate,보정 시작,調整する
 pad.stop,停止,Stop,멈추기,やめる
-pad.listen,先听两拍…,Listen for two beats…,두 박자 들어 보세요…,まず2拍きいて…
-pad.hit_on_beat,跟着节拍敲 ,Strike on the beat ,박자에 맞춰 치기 ,ビートに合わせて 
+pad.listen,准备好，看箭头落到 4 号垫,Get ready for pad 4,4번 패드를 준비하세요,4番パッドを準備しよう
+pad.hit_on_beat,已敲 ,Hits ,타격 ,ヒット 
 pad.done,完成：,Done: ,완료: ,完了：
 pad.spread,偏差 ,spread ,편차 ,ばらつき 
-pad.unstable,敲得不太稳，建议再测一次,Hits were uneven. Try once more.,치는 박자가 고르지 않아요. 한 번 더 해 보세요.,ばらつきが大きいので、もう一度どうぞ。
-pad.not_enough,有效敲击不够，请再试一次,Not enough hits. Please try again.,유효한 타격이 부족해요. 다시 해 주세요.,有効な打数が足りません。もう一度どうぞ。
+pad.unstable,偏差波动大，请重新校准,Uneven timing. Try again.,편차가 커요. 다시 보정하세요.,ばらつきが大きいため再調整してね
+pad.not_enough,未敲满十次，请重试,All 10 hits are needed. Retry.,10번 모두 쳐야 해요. 다시 해 보세요.,10回すべてたたいて再挑戦しよう
 pad.muted,音效被静音了，请先调高音效音量,Sound effects are muted. Turn them up first.,효과음이 꺼져 있어요. 먼저 효과음을 켜 주세요.,効果音がミュートです。先に音量を上げてね。
 settings.pad_connected,已连接,Connected,연결됨,接続中
 settings.apple_sign_in,Apple 登录,Apple,Apple 로그인,Apple

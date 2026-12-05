@@ -6,6 +6,7 @@ namespace RhythmGame
         public int Input;
         public int Velocity;   // 1-127 from the pads; pedals have none and report DrumKit.PedalVelocity
         public int Note;       // MIDI note it came from
+        public bool IsSimulated; // On-screen or keyboard preview in the drum test.
     }
 
     // Layout of the client's drum, the G3003 portable kit (manual 2025-08-27): eight velocity pads and

@@ -4005,6 +4005,7 @@ MonoBehaviour:
   - {fileID: 3639317282724014705}
   - {fileID: 3367967324079256756}
   barWidth: 120
+  cueArrow: {fileID: 21300000, guid: ec72b2b4e88a2f145990341f7824253b, type: 3}
 --- !u!1 &7308896371208555145
 GameObject:
   m_ObjectHideFlags: 0

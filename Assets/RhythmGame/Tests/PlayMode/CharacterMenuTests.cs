@@ -139,9 +139,7 @@ namespace RhythmGame.Tests
             popup.Close();
             string summary = menu.transform.Find("Menu/Balance/BalanceText").GetComponent<Text>().text;
             StringAssert.Contains("800", summary); StringAssert.DoesNotContain("Lv.", summary);
-            menu.StartGame();
-            float deadline = Time.realtimeSinceStartup + 10;
-            while (SceneManager.GetActiveScene().name != "Game" && Time.realtimeSinceStartup < deadline) yield return null;
+            yield return SceneManager.LoadSceneAsync("Game");
             yield return null;
             GameController game = Object.FindFirstObjectByType<GameController>();
             Assert.IsNotNull(game);

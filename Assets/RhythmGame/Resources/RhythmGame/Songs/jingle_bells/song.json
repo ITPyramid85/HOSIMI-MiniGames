@@ -1,0 +1,22 @@
+{
+  "id": "jingle_bells",
+  "title": "Jingle Bells",
+  "audio": "backing.ogg",
+  "offsetSeconds": 0,
+  "charts": [
+    {
+      "difficulty": "Easy",
+      "level": 1,
+      "midi": "drums_easy.mid",
+      "minGapSeconds": 0.45,
+      "maxTogether": 1
+    },
+    {
+      "difficulty": "Normal",
+      "level": 3,
+      "midi": "drums_normal.mid",
+      "minGapSeconds": 0.25,
+      "maxTogether": 2
+    }
+  ]
+}

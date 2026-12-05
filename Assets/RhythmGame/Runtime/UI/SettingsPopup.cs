@@ -132,11 +132,28 @@ namespace RhythmGame
         private static string Percent(float volume) { return Mathf.RoundToInt(volume * 100) + "%"; }
         private static void Label(Button button, string text) { button.GetComponentInChildren<Text>().text = text; }
 
+        // Bluetooth calibration, opened on top of settings.
+        public void OpenLatency()
+        {
+            if (!IsOpen || LatencyOpen || PadTestOpen || latencyPrefab == null) return;
+            if (latency == null)
+            {
+                latency = Instantiate(latencyPrefab, transform.parent, false);
+                latency.Closed += () =>
+                {
+                    Refresh();
+                    if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(latencyButton.gameObject);
+                };
+            }
+            latency.transform.SetAsLastSibling();
+            latency.Show();
+        }
+
         // The drum test opens on top of this screen and hands control back when it closes; from the
         // latency row it goes straight into calibration when the drum is connected.
         public void OpenPadTest(bool calibrate)
         {
-            if (!IsOpen || PadTestOpen) return;
+            if (!IsOpen || PadTestOpen || LatencyOpen) return;
             if (padTest == null)
             {
                 padTest = Instantiate(padTestPrefab, transform.parent, false);
@@ -148,15 +165,6 @@ namespace RhythmGame
             }
             padTest.transform.SetAsLastSibling();
             if (calibrate) padTest.ShowAndCalibrate(); else padTest.Show();
-        }
-
-        // Bluetooth tap calibration. The latency row opens the drum test instead; play-mode tests call this directly.
-        public void OpenLatency()
-        {
-            if (!IsOpen || LatencyOpen || latencyPrefab == null) return;
-            if (latency == null) latency = Instantiate(latencyPrefab, transform.parent, false);
-            latency.transform.SetAsLastSibling();
-            latency.Show();
         }
 
         private void Update()

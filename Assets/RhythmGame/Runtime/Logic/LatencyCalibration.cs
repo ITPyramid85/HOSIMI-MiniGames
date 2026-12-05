@@ -16,23 +16,29 @@ namespace RhythmGame
         public const double EarlyWindowMs = 200;
         public const double UnstableSpreadMs = 45;
 
-        private readonly double firstBeat, interval;
+        private readonly double firstBeat, interval, earlySeconds;
         private readonly int warmupBeats, targetTaps;
         private readonly List<double> offsets = new List<double>();
         private readonly HashSet<long> tappedBeats = new HashSet<long>();
 
         public LatencyCalibration(double firstBeatTime, double intervalSeconds = DefaultIntervalSeconds,
-            int warmupBeats = DefaultWarmupBeats, int targetTaps = DefaultTargetTaps)
+            int warmupBeats = DefaultWarmupBeats, int targetTaps = DefaultTargetTaps, double earlyWindowMs = EarlyWindowMs)
         {
             if (!GameConfig.IsFinite(firstBeatTime) || !GameConfig.IsFinite(intervalSeconds) || intervalSeconds <= EarlyWindowMs / 1000 * 2 ||
+                !GameConfig.IsFinite(earlyWindowMs) || earlyWindowMs < 0 || earlyWindowMs >= intervalSeconds * 1000 ||
                 warmupBeats < 0 || targetTaps < MinimumTaps) throw new ArgumentException("Invalid calibration timing.");
             firstBeat = firstBeatTime; interval = intervalSeconds;
             this.warmupBeats = warmupBeats; this.targetTaps = targetTaps;
+            earlySeconds = earlyWindowMs / 1000;
         }
 
         public double FirstBeatTime { get { return firstBeat; } }
         public double IntervalSeconds { get { return interval; } }
         public int TargetTaps { get { return targetTaps; } }
+        public double CueTime(int cue) { return firstBeat + (warmupBeats + cue) * interval; }
+        public bool WasHit(int cue) { return tappedBeats.Contains(warmupBeats + cue); }
+        private double LateSeconds { get { return Math.Min(interval - earlySeconds, PlayerSettings.MaxPadOffsetMs / 1000); } }
+        public double EndTime { get { return CueTime(targetTaps - 1) + LateSeconds; } }
         public IReadOnlyList<double> OffsetsMs { get { return offsets; } }
         public int TapCount { get { return offsets.Count; } }
         public bool IsComplete { get { return offsets.Count >= targetTaps; } }
@@ -51,9 +57,10 @@ namespace RhythmGame
         public double? RecordTap(double time)
         {
             if (IsComplete || !GameConfig.IsFinite(time)) return null;
-            long beat = (long)Math.Floor((time - firstBeat + EarlyWindowMs / 1000) / interval);
-            if (beat < warmupBeats || !tappedBeats.Add(beat)) return null;
+            long beat = (long)Math.Floor((time - firstBeat + earlySeconds) / interval);
+            if (beat < warmupBeats || beat >= warmupBeats + targetTaps) return null;
             double offset = (time - (firstBeat + beat * interval)) * 1000;
+            if (offset > LateSeconds * 1000 + .000001 || !tappedBeats.Add(beat)) return null;
             offsets.Add(offset);
             return offset;
         }

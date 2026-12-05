@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace RhythmGame
@@ -13,7 +14,7 @@ namespace RhythmGame
         public const string DefaultChartId = CasualMode.ChartId;
         [SerializeField] private string chartId = DefaultChartId;
         [SerializeField] private DrumPadView[] pads;
-        private static readonly Key[] PadKeys = { Key.Q, Key.E, Key.A, Key.S, Key.D, Key.Z, Key.X, Key.C };
+        private static readonly Key[] PadKeys = { Key.Q, Key.E, Key.A, Key.S, Key.D, Key.Z, Key.X, Key.C, Key.V, Key.B };   // pads 1-8, hi-hat pedal, kick
         [SerializeField] private Image healthFill, progressFill;
         [SerializeField] private RawImage hitEffect;
         [SerializeField] private Text scoreText, comboText, healthText, judgementText, countdownText;
@@ -34,14 +35,12 @@ namespace RhythmGame
         private bool settled, leaving;
         private readonly bool[] keyboardHeld = new bool[BeatmapData.PadCount];
         private float flashTime, judgementLife;
-        private PadFlashPool flashes;
-        private DrumstickHud sticks;
-        private bool screenTouch, padInput;
         private MiniGameGuide guide;
         private AudioLatencyMonitor latency;
         private double appliedOffsetMs;
         private bool musicNeedsSeek;
         private PopupTransition modalTransition;
+        private GameUIAnimator animator;
         public GameRunState State { get; private set; }
         public PlaySession Session { get; private set; }
         public PlayResult Result { get; private set; }
@@ -54,19 +53,31 @@ namespace RhythmGame
         }
         // Reserved for later character dialogue/voice presentation. No UI or audio subscribes in this version.
         public event Action<DialogueCue> DialogueRequested;
+        // Hooks for the stage show (hit bursts, combo tiers, confetti). Visual only.
+        public event Action<int> PadStruck;                 // every strike, judged or not
+        public event Action<HitResult, int> NoteJudged;     // judgement and its pad
+        public event Action RunStarted;
+        public event Action<PlayResult> RunFinished;
+        public double Bpm { get { return beatmap != null ? beatmap.bpm : 0; } }
+        public const double ApproachSeconds = 3;   // how early a note's arrow sets off (ArrowLanes), whatever the tempo
+        // Next notes in chart order for the arrows; 0 when not playing.
+        public int UpcomingNotes(int[] pads, double[] times)
+        {
+            return State == GameRunState.Playing && judge != null ? judge.Upcoming(pads, times) : 0;
+        }
 
+
+        // Set by the menu before loading the scene; used once, then the scene's own chart applies again.
+        public static string RequestedChartId;
+        public const string TestSongChartId = "twinkle_easy";
 
         private void Awake()
         {
+            if (!string.IsNullOrEmpty(RequestedChartId)) { chartId = RequestedChartId; RequestedChartId = null; }
+            DrumInput.EnsureInstance().Hit += OnDrumHit;
             guide = GetComponentInChildren<MiniGameGuide>(true);
-            Canvas canvas = GetComponentInParent<Canvas>();
-            flashes = PadFlashPool.Create(canvas != null ? canvas.transform : transform);
-            if (scoreText != null) flashes.SetFont(scoreText.font);
-            sticks = DrumstickHud.Create(flashes, scoreText != null ? scoreText.font : null);
-            sticks.FollowScore(scoreText != null ? scoreText.rectTransform : null);
-            sticks.Awards(false);
-            sticks.Reset(Bank());
             modalTransition = PopupTransition.For(modal);
+            animator = GetComponent<GameUIAnimator>();
             primaryButton.onClick.AddListener(PrimaryAction);
             menuButton.onClick.AddListener(BackToMenu);
             pauseButton.onClick.AddListener(TogglePause);
@@ -80,7 +91,6 @@ namespace RhythmGame
                 GameManager manager = GameManager.EnsureInstance();
                 if (!manager.IsReady) throw new InvalidOperationException(manager.InitializationError);
                 data = manager.Data;
-                if (sticks != null) sticks.Reset(data.Player.coins);
                 latency = AudioLatencyMonitor.EnsureInstance();
                 latency.Changed += OnAudioOutputChanged;
                 ChartConfig chart = data.Config.Chart(chartId);
@@ -113,12 +123,15 @@ namespace RhythmGame
             healthText.text = "0 / 10";
             healthFill.fillAmount = 1;
             progressFill.fillAmount = 0;
-            scoreText.text = "000000"; comboText.text = "0\nCOMBO";
+            scoreText.text = "000000"; comboText.text = "0\n" + ComboCaption;
             judgementText.text = countdownText.text = "";
             hitEffect.color = Color.clear;
             RenderButton(-3);
             GetComponent<MenuTypography>().Apply();
         }
+
+        // The number is the big part; the caption is half its size (rich text).
+        private const string ComboCaption = "<size=32>COMBO</size>";
 
         private static string StageLabel(double time)
         {
@@ -141,13 +154,11 @@ namespace RhythmGame
                 latency.Refresh();
                 appliedOffsetMs = latency.EffectiveOffsetMs;
                 musicNeedsSeek = false;
-                judge = new PadInputJudge(Session, points, appliedOffsetMs);
+                judge = new PadInputJudge(Session, points, appliedOffsetMs, !Session.IsCasualMode);   // song charts: timing judged against the arrows
+                judge.DrumVisualCalibration = DrumInput.Instance.IsConnected;
                 foreach (var pad in pads) pad.ResetFeedback();
                 judge.Judged += OnJudged;
                 ResetInput();
-                screenTouch = false;
-                padInput = false;
-                if (sticks != null) sticks.Reset(Bank());
                 anchor = AudioSettings.dspTime + 3;
                 frozenTime = -3;
                 music.Stop(); music.PlayScheduled(anchor);
@@ -157,6 +168,7 @@ namespace RhythmGame
                 RefreshHud();
                 ClearSelection();
                 RenderButton(SongTime);
+                if (RunStarted != null) RunStarted();
             }
             catch (Exception e) { ShowError(e); }
         }
@@ -175,8 +187,8 @@ namespace RhythmGame
                     if (key.wasPressedThisFrame && !pads[pad].Input.HasPointer)
                     {
                         keyboardHeld[pad] = true;
-                        padInput = true;
-                        Strike(pad, time);
+                        judge.Press(pad, time);
+                        if (PadStruck != null) PadStruck(pad);
                     }
                     if (key.wasReleasedThisFrame && keyboardHeld[pad])
                     {
@@ -200,38 +212,12 @@ namespace RhythmGame
             if (time >= beatmap.duration && Session.IsFinished) FinishRun();
         }
 
-        public void NoteScreenTouch()
-        {
-            if (State == GameRunState.Playing) screenTouch = true;
-        }
-
-        private static long Bank()
-        {
-            GameManager manager = GameManager.Instance;
-            if (manager == null || !manager.IsReady || manager.Data == null || manager.Data.Player == null) return 0;
-            return manager.Data.Player.coins;
-        }
-
-        // Touch-only play does not pay. A connected drum, or the keys that stand in for it, does.
-        private bool PaysSticks()
-        {
-            bool drum = DrumInput.Instance != null && DrumInput.Instance.IsConnected;
-            if (drum || padInput) return true;
-            return !screenTouch;
-        }
-
         public void Press(int pad = 0)
         {
             if (State != GameRunState.Playing || Session.IsFinished) return;
-            Strike(pad, SongTime);
+            judge.Press(pad, SongTime);
+            if (PadStruck != null) PadStruck(pad);
             RenderButton(SongTime);
-        }
-
-        // A lit pad is graded by the judge. An empty tap still flashes, small and gray.
-        private void Strike(int pad, double time)
-        {
-            if (judge.Press(pad, time) || flashes == null || pads == null || pad < 0 || pad >= pads.Length || pads[pad] == null) return;
-            flashes.Play((RectTransform)pads[pad].transform, PadFlashPool.Kind.Miss);
         }
         public void Release(int pad = 0) { if (State == GameRunState.Playing && judge != null) judge.Release(pad, SongTime); }
 
@@ -240,9 +226,6 @@ namespace RhythmGame
             Color color;
             ColorUtility.TryParseHtmlString(hit.ColorHtml, out color);
             pads[points[hit.NoteIndex].Pad].ShowFeedback(hit, color);
-            if (flashes != null && hit.Judgement != Judgement.Miss)
-                flashes.Play((RectTransform)pads[points[hit.NoteIndex].Pad].transform,
-                    hit.Judgement == Judgement.Perfect ? PadFlashPool.Kind.Perfect : PadFlashPool.Kind.Good);
             judgementText.color = color;
             judgementText.text = hit.Judgement.ToString().ToUpperInvariant();
             judgementLife = .65f;
@@ -250,6 +233,7 @@ namespace RhythmGame
             hitEffect.color = color; flashTime = .25f;
             effects.PlayOneShot(hit.Judgement == Judgement.Miss ? missSound : tapSound, .65f);
             RefreshHud();
+            if (NoteJudged != null) NoteJudged(hit, points[hit.NoteIndex].Pad);
             if (hit.Dialogue != null && DialogueRequested != null) DialogueRequested(hit.Dialogue);
             if (hit.HasFailed) FinishRun();
         }
@@ -257,7 +241,7 @@ namespace RhythmGame
         private void RefreshHud()
         {
             scoreText.text = Session.Score.ToString("D6");
-            comboText.text = Session.Combo + "\nCOMBO";
+            comboText.text = Session.Combo + "\n" + ComboCaption;
             healthText.text = ((Session.MaxHealth - Session.Health) / data.Config.rules.missDamage) + " / " +
                 (Session.MaxHealth / data.Config.rules.missDamage);
             healthFill.fillAmount = (float)Session.Health / Session.MaxHealth;
@@ -271,7 +255,7 @@ namespace RhythmGame
             for (int pad = 0; pad < pads.Length; pad++)
             {
                 JudgementPoint next = playing ? judge.NextPoint(pad) : null;
-                double lead = playing ? judge.NextTime(pad) - time : double.PositiveInfinity;
+                double lead = playing ? judge.NextCueTime(pad) - time : double.PositiveInfinity;
                 pads[pad].Render(playing && judge.IsLit(pad, time),
                     next != null ? Mathf.Clamp01(1 - (float)(lead / (60 / beatmap.bpm))) : 0);
             }
@@ -319,6 +303,7 @@ namespace RhythmGame
             if (State == GameRunState.Playing) TogglePause();
             if (State != GameRunState.Paused || judge == null) return;
             frozenTime += judge.ChangeCalibrationWhilePaused(latency.EffectiveOffsetMs);
+            judge.DrumVisualCalibration = DrumInput.Instance.IsConnected;
             appliedOffsetMs = latency.EffectiveOffsetMs;
             // Audio devices may discard a paused buffer. Seek on resume even when
             // the offset is unchanged, preserving the current cue's reaction clock.
@@ -332,15 +317,8 @@ namespace RhythmGame
         {
             if (settled || Session == null) return;
             frozenTime = SongTime;
-            long before = Bank();
-            bool pay = PaysSticks();
-            Result = data.Complete(Session, pay);
-            if (sticks != null)
-            {
-                sticks.Awards(pay);
-                sticks.Reset(before);
-                if (pay && Result.TotalCoins > 0) sticks.Award(Result.TotalCoins);
-            }
+            // Client reply v6 §2-3: drumsticks only while playing on the drum.
+            Result = data.Complete(Session, DrumInput.Instance != null && DrumInput.Instance.IsConnected);
             settled = true;
             State = GameRunState.Result;
             RenderButton(frozenTime);
@@ -356,7 +334,7 @@ namespace RhythmGame
                 Result.Cleared ? Strings.T("game.result_saved") : Strings.T("game.reach_60_accuracy_to_clear"));
             if (data.HasUnsavedChanges) body += "\n" + Strings.T("game.save_failed_return_to_the_menu_to_retry");
             ShowModal(title, body, Strings.T("game.retry"));
-            if (flashes != null) flashes.transform.SetAsLastSibling();
+            if (RunFinished != null) RunFinished(Result);
         }
 
         private void PrimaryAction()
@@ -371,7 +349,8 @@ namespace RhythmGame
             State = GameRunState.Ready;
             ResetInput();
             if (data != null && data.HasUnsavedChanges) GameManager.Instance.Save();
-            SceneTransition.Load("MainMenu");
+            if (animator != null) animator.PlayExit(() => SceneManager.LoadSceneAsync("MainMenu"));
+            else SceneManager.LoadSceneAsync("MainMenu");
         }
         private void AbortRun()
         {
@@ -403,8 +382,20 @@ namespace RhythmGame
         }
         private void OnApplicationPause(bool paused) { if (paused && State == GameRunState.Playing) TogglePause(); }
         private void OnApplicationFocus(bool focused) { if (!focused && !Application.isBatchMode && State == GameRunState.Playing) TogglePause(); }
+        // The real drum: a strike is a press and release at once (no hold notes on the drum).
+        private void OnDrumHit(DrumHit hit)
+        {
+            if (hit.Input < 0 || hit.Input >= pads.Length || State != GameRunState.Playing || Session.IsFinished) return;
+            double time = SongTime;
+            judge.Press(hit.Input, time);
+            judge.Release(hit.Input, time);
+            if (PadStruck != null) PadStruck(hit.Input);
+            RenderButton(time);
+        }
+
         private void OnDestroy()
         {
+            if (DrumInput.Instance != null) DrumInput.Instance.Hit -= OnDrumHit;
             if (latency != null) latency.Changed -= OnAudioOutputChanged;
             if (judge != null) judge.Judged -= OnJudged;
             AbortRun();

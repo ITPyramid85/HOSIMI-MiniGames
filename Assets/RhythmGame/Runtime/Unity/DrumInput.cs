@@ -67,12 +67,12 @@ namespace RhythmGame
         }
 
         // Thread-safe: a MIDI note-on from any source.
-        public void Inject(int note, int velocity)
+        public void Inject(int note, int velocity, bool simulated = false)
         {
             int input = DrumKit.FromMidiNote(note);
             if (input < 0 || velocity <= 0) return;
             if (DrumKit.IsPedal(input)) velocity = DrumKit.PedalVelocity;
-            lock (gate) pending.Enqueue(new DrumHit { Input = input, Velocity = Math.Min(127, velocity), Note = note });
+            lock (gate) pending.Enqueue(new DrumHit { Input = input, Velocity = Math.Min(127, velocity), Note = note, IsSimulated = simulated });
         }
 
         // Thread-safe: connection state from the plugin (or tests).

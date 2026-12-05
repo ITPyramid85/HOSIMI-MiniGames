@@ -23,9 +23,7 @@ namespace RhythmGame.Tests
             yield return SceneManager.LoadSceneAsync("MainMenu");
             yield return null;
             originalPlayer = JsonUtility.ToJson(GameManager.Instance.Data.Player);
-            Object.FindFirstObjectByType<MainMenuController>().StartGame();
-            float timeout = Time.realtimeSinceStartup + 10;
-            while (SceneManager.GetActiveScene().name != "Game" && Time.realtimeSinceStartup < timeout) yield return null;
+            yield return SceneManager.LoadSceneAsync("Game");
             yield return null;
             Assert.AreEqual("Game", SceneManager.GetActiveScene().name);
             Assert.AreEqual(GameRunState.Ready, Object.FindFirstObjectByType<GameController>().State);

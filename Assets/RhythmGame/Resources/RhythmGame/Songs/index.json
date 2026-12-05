@@ -1,0 +1,108 @@
+{
+    "charts": [
+        {
+            "id": "jingle_bells_easy",
+            "songId": "jingle_bells",
+            "songTitle": "Jingle Bells",
+            "difficulty": "Easy",
+            "difficultyLevel": 1,
+            "noteCount": 129,
+            "audioResource": "RhythmGame/Songs/jingle_bells/backing",
+            "chartResource": "RhythmGame/Songs/jingle_bells/chart_easy",
+            "isExample": false,
+            "hidden": false,
+            "requiredClearChartId": ""
+        },
+        {
+            "id": "jingle_bells_normal",
+            "songId": "jingle_bells",
+            "songTitle": "Jingle Bells",
+            "difficulty": "Normal",
+            "difficultyLevel": 3,
+            "noteCount": 170,
+            "audioResource": "RhythmGame/Songs/jingle_bells/backing",
+            "chartResource": "RhythmGame/Songs/jingle_bells/chart_normal",
+            "isExample": false,
+            "hidden": false,
+            "requiredClearChartId": ""
+        },
+        {
+            "id": "ode_to_joy_easy",
+            "songId": "ode_to_joy",
+            "songTitle": "欢乐颂",
+            "difficulty": "Easy",
+            "difficultyLevel": 1,
+            "noteCount": 129,
+            "audioResource": "RhythmGame/Songs/ode_to_joy/backing",
+            "chartResource": "RhythmGame/Songs/ode_to_joy/chart_easy",
+            "isExample": false,
+            "hidden": false,
+            "requiredClearChartId": ""
+        },
+        {
+            "id": "ode_to_joy_normal",
+            "songId": "ode_to_joy",
+            "songTitle": "欢乐颂",
+            "difficulty": "Normal",
+            "difficultyLevel": 3,
+            "noteCount": 182,
+            "audioResource": "RhythmGame/Songs/ode_to_joy/backing",
+            "chartResource": "RhythmGame/Songs/ode_to_joy/chart_normal",
+            "isExample": false,
+            "hidden": false,
+            "requiredClearChartId": ""
+        },
+        {
+            "id": "twinkle_easy",
+            "songId": "twinkle",
+            "songTitle": "Twinkle Twinkle Little Star",
+            "difficulty": "Easy",
+            "difficultyLevel": 1,
+            "noteCount": 97,
+            "audioResource": "RhythmGame/Songs/twinkle/backing",
+            "chartResource": "RhythmGame/Songs/twinkle/chart_easy",
+            "isExample": false,
+            "hidden": false,
+            "requiredClearChartId": ""
+        },
+        {
+            "id": "twinkle_normal",
+            "songId": "twinkle",
+            "songTitle": "Twinkle Twinkle Little Star",
+            "difficulty": "Normal",
+            "difficultyLevel": 3,
+            "noteCount": 193,
+            "audioResource": "RhythmGame/Songs/twinkle/backing",
+            "chartResource": "RhythmGame/Songs/twinkle/chart_normal",
+            "isExample": false,
+            "hidden": false,
+            "requiredClearChartId": ""
+        },
+        {
+            "id": "two_tigers_easy",
+            "songId": "two_tigers",
+            "songTitle": "两只老虎",
+            "difficulty": "Easy",
+            "difficultyLevel": 1,
+            "noteCount": 97,
+            "audioResource": "RhythmGame/Songs/two_tigers/backing",
+            "chartResource": "RhythmGame/Songs/two_tigers/chart_easy",
+            "isExample": false,
+            "hidden": false,
+            "requiredClearChartId": ""
+        },
+        {
+            "id": "two_tigers_normal",
+            "songId": "two_tigers",
+            "songTitle": "两只老虎",
+            "difficulty": "Normal",
+            "difficultyLevel": 3,
+            "noteCount": 146,
+            "audioResource": "RhythmGame/Songs/two_tigers/backing",
+            "chartResource": "RhythmGame/Songs/two_tigers/chart_normal",
+            "isExample": false,
+            "hidden": false,
+            "requiredClearChartId": ""
+        }
+    ]
+}

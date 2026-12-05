@@ -9,7 +9,7 @@ namespace RhythmGame
     public sealed class BeatmapNote
     {
         public RhythmNoteKind kind;
-        public int pad; // 0..7; omitted in legacy single-button charts = pad 0.
+        public int pad; // 0..7 pads, 8 hi-hat pedal, 9 kick; omitted in legacy single-button charts = pad 0.
         public double time;
         public double duration;
         public double tickInterval;
@@ -28,7 +28,9 @@ namespace RhythmGame
     [Serializable]
     public sealed class BeatmapData
     {
-        public const int PadCount = 8;
+        // Inputs a note can target: 0-7 the eight pads, 8 the hi-hat pedal, 9 the kick (DrumKit numbering).
+        // Charts without pedal notes (all the older ones) never use 8 or 9.
+        public const int PadCount = DrumKit.InputCount;
         public string chartId;
         public double bpm;
         public double duration;

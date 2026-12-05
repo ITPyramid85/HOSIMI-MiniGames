@@ -148,7 +148,8 @@ namespace RhythmGame
             statusText.text = data.HasUnsavedChanges ? Strings.T("menu.unsaved_changes_retry_saving_in_characte") : "";
         }
 
-        public void StartGame() { LoadScene("Game"); }
+        // The rhythm game starts on the song list. That screen passes the chosen chart into the game scene.
+        public void StartGame() { LoadScene("SongSelect"); }
         public void OpenMiniGames() { LoadScene("MiniGames"); }
 
         private void LoadScene(string scene)

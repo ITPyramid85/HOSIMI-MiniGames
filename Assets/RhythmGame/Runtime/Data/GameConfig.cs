@@ -49,6 +49,8 @@ namespace RhythmGame
         public string audioResource;
         public string chartResource;
         public bool isExample;
+        // Left out of the song list. Older configs omit it, so those charts stay listed.
+        public bool hidden;
         public string requiredClearChartId;
     }
 

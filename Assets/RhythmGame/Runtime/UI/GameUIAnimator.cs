@@ -1,12 +1,13 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace RhythmGame
 {
-    // Game scene presentation: HUD columns sliding in, the track unfolding, and punches when HUD
-    // texts change. It only reads what GameController writes, never game state.
+    // Game scene presentation: shutter reveal, HUD columns sliding in, the track unfolding, and
+    // punches when HUD texts change. It only reads what GameController writes, never game state.
     public sealed class GameUIAnimator : MonoBehaviour
     {
         private const float GridSpeed = 8f, GridTile = 64f;
@@ -20,15 +21,15 @@ namespace RhythmGame
         private float startedAt;
         private bool exiting;
 
-        private void Awake() { HideWipe(); }
-
         private void Start()
         {
             startedAt = Time.unscaledTime;
+            StartCoroutine(PixelTween.Blinds(this, wipeBars, false));
             SlideIn(leftColumn, -640, .1f);
             SlideIn(rightColumn, 640, .16f);
-            StartCoroutine(PixelTween.Run(.36f, t => track.localScale =
-                new Vector3(1, PixelTween.Steps(Mathf.LerpUnclamped(.04f, 1, PixelTween.OutBack(t)), 24), 1), .2f));
+            Vector3 trackScale = track.localScale;   // the pad area may be zoomed (GameLayoutBuilder.PadScale)
+            StartCoroutine(PixelTween.Run(.36f, t => track.localScale = new Vector3(trackScale.x,
+                trackScale.y * PixelTween.Steps(Mathf.LerpUnclamped(.04f, 1, PixelTween.OutBack(t)), 24), 1), .2f));
             foreach (Text text in new[] { judgement, countdown, combo, score }) if (text != null) lastText[text] = text.text;
         }
 
@@ -45,16 +46,13 @@ namespace RhythmGame
         {
             if (exiting) return;
             exiting = true;
-            HideWipe();
-            if (done != null) done();
+            StartCoroutine(Exit(done));
         }
 
-        // The purple shutter used to open over the prompt and the result. Scene changes fade instead.
-        private void HideWipe()
+        private IEnumerator Exit(Action done)
         {
-            if (wipeBars == null) return;
-            foreach (RectTransform bar in wipeBars)
-                if (bar != null) bar.gameObject.SetActive(false);
+            yield return PixelTween.Blinds(this, wipeBars, true);
+            done();
         }
 
         private void Update()

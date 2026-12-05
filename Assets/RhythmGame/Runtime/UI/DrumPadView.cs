@@ -8,6 +8,9 @@ namespace RhythmGame
         [SerializeField] private Image body, approach;
         [SerializeField] private Text label, feedback;
         [SerializeField] private GameInputArea input;
+        // With a drum-pad skin the art keeps its own colours: full colour when lit, greyed when idle.
+        [SerializeField] private bool skinned;
+        public static readonly Color IdleTint = new Color(.66f, .65f, .74f);
         private float feedbackUntil;
         private bool wasLit;
         private Coroutine punch;
@@ -15,8 +18,15 @@ namespace RhythmGame
 
         private void Awake()
         {
-            if (!Application.isMobilePlatform) return;
             Text key = transform.Find("Button/Key").GetComponent<Text>();
+            if (DrumKit.IsPedal(input.PadIndex))
+            {
+                // Pedals are named (hi-hat pedal / kick) rather than numbered; the keyboard key on desktop.
+                key.text = Strings.T(DrumKit.NameKey(input.PadIndex)) +
+                    (Application.isMobilePlatform ? "" : input.PadIndex == DrumKit.HiHatPedal ? " / V" : " / B");
+                return;
+            }
+            if (!Application.isMobilePlatform) return;
             key.text = (input.PadIndex + 1).ToString();
         }
 
@@ -25,7 +35,7 @@ namespace RhythmGame
             if (lit && !wasLit) Punch(.1f);
             wasLit = lit;
             Color accent = Palette.Sky;
-            body.color = lit ? accent : Palette.Well;
+            body.color = skinned ? (lit ? Color.white : IdleTint) : lit ? accent : Palette.Well;
             label.color = lit ? Palette.Ink : Palette.Muted;
             label.text = lit ? Strings.T("game.tap") : "•";
             approach.fillAmount = 1;

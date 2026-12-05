@@ -27,6 +27,15 @@ namespace RhythmGame
             if (asset == null) throw new InvalidOperationException("Missing RhythmGame/default_config.json.");
             GameConfig config = JsonUtility.FromJson<GameConfig>(asset.text);
             if (config == null) throw new InvalidOperationException("Empty rhythm config.");
+            // Imported songs (Rhythm Game > Import Songs) are listed separately and appended here.
+            TextAsset songs = Resources.Load<TextAsset>("RhythmGame/Songs/index");
+            SongIndex index = songs != null ? JsonUtility.FromJson<SongIndex>(songs.text) : null;
+            if (index != null && index.charts != null && index.charts.Length > 0)
+            {
+                var all = new System.Collections.Generic.List<ChartConfig>(config.charts);
+                all.AddRange(index.charts);
+                config.charts = all.ToArray();
+            }
             config.Validate();
             return config;
         }
@@ -83,11 +92,14 @@ namespace RhythmGame
             return result;
         }
 
+        // True only the first time. The catalogue lives on the save with the rest of the player.
         public bool DiscoverFish(string id) { return SaveIfChanged(Player.DiscoverFish(id)); }
         public bool DiscoverMochi(string id) { return SaveIfChanged(Player.DiscoverMochi(id)); }
 
+        // Echo keeps the longest phrase echoed and the furthest of its three stages.
         public void RememberEchoBeats(int beats)
         {
+            if (beats < 0) return;
             MiniGameRecord record = Player.EnsureMiniGame("echo");
             if (beats <= record.bestBeats) return;
             record.bestBeats = beats;
@@ -96,17 +108,19 @@ namespace RhythmGame
 
         public void RememberEchoStage(int stage)
         {
+            if (stage < 1) return;
+            if (stage > 3) stage = 3;
             MiniGameRecord record = Player.EnsureMiniGame("echo");
-            stage = Math.Max(0, Math.Min(3, stage));
             if (stage <= record.echoStage) return;
             record.echoStage = stage;
             SaveIfChanged(true);
         }
 
+        // A win stays on the save. The returned total picks the next course.
         public int RememberRaceWin()
         {
             MiniGameRecord record = Player.EnsureMiniGame("race");
-            record.raceWins++;
+            record.raceWins = checked(record.raceWins + 1);
             SaveIfChanged(true);
             return record.raceWins;
         }

@@ -123,6 +123,7 @@ namespace RhythmGame.Editor
             PixelMenuBuilder.Assign(popup, "closeButton", close, "scanButton", scan, "calibrateButton", calibrate, "connectionDot", dot,
                 "title", title, "connectionText", connection, "audioText", audio, "hitsTitle", hitsTitle, "calibrationTitle", calibrationTitle,
                 "calibrationHint", hint, "offsetText", offset, "promptText", prompt);
+            PixelMenuBuilder.Assign(popup, "cueArrow", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/RhythmGame/Art/Stage/pads/arrow.png"));
             PixelMenuBuilder.AssignArray(popup, "faces", faces);
             PixelMenuBuilder.AssignArray(popup, "faceLabels", labels);
             PixelMenuBuilder.AssignArray(popup, "logSwatches", swatches);

@@ -12,6 +12,9 @@ EditorBuildSettings:
     path: Assets/Scenes/MainMenu.unity
     guid: 12803999a886f074fb67235d76eff40f
   - enabled: 1
+    path: Assets/Scenes/SongSelect.unity
+    guid: a93a923ae6aba1f42807ae4e95d5c13b
+  - enabled: 1
     path: Assets/Scenes/SampleScene.unity
     guid: 8c9cfa26abfee488c85f1582747f6a02
   - enabled: 1

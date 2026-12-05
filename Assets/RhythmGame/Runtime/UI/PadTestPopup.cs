@@ -8,8 +8,8 @@ using UnityEngine.UI;
 namespace RhythmGame
 {
     // Drum test (replaces the Bluetooth-earphone test): shows whether the G3003 drum is connected, lights
-    // the pad or pedal that was struck with its velocity, and calibrates the delay by striking pads along
-    // to a click. The result is stored per audio route (phone speaker vs Bluetooth speaker such as the
+    // the pad or pedal that was struck with its velocity, and calibrates with a short visual drum chart.
+    // The result is stored per audio route (phone speaker vs Bluetooth speaker such as the
     // drum's own "EDRUM") and used by every game while the drum is connected.
     // On-screen pads and the keyboard (Q E A S D Z X C, V / B pedals) feed the same path for trying it
     // without a drum; calibration needs the real drum.
@@ -17,6 +17,9 @@ namespace RhythmGame
     {
         public const int LogRows = 4;
         private const float LitSeconds = .15f;
+        private const int TargetPad = 3; // PAD4 has a clear vertical lane through the middle of the kit.
+        private const double CueInterval = 1.6;
+        private const float LaneLength = 158;
         private static readonly Key[] Keys = { Key.Q, Key.E, Key.A, Key.S, Key.D, Key.Z, Key.X, Key.C, Key.V, Key.B };
         private static readonly Color Idle = new Color32(84, 80, 98, 255);
         private static readonly Color PedalIdle = new Color32(84, 80, 98, 255);
@@ -29,6 +32,7 @@ namespace RhythmGame
         [SerializeField] private Image[] logSwatches, logBars;
         [SerializeField] private Text[] logNames, logValues;
         [SerializeField] private float barWidth = 120;
+        [SerializeField] private Sprite cueArrow;
 
         private RhythmGameData data;
         private DrumInput drum;
@@ -39,6 +43,12 @@ namespace RhythmGame
         private readonly float[] litUntil = new float[DrumKit.InputCount];
         private readonly List<DrumHit> log = new List<DrumHit>();
         private bool testing, wasWarmingUp;
+        private bool bluetoothAtStart;
+        private DrumConnection connectionAtStart;
+        private string deviceAtStart;
+        private RectTransform cueLane;
+        private readonly Image[] arrows = new Image[LatencyCalibration.DefaultTargetTaps];
+        private string lastTiming;
         private string result = "";
 
         public event Action Closed;
@@ -57,7 +67,7 @@ namespace RhythmGame
             {
                 int input = i;
                 CalibrationTapPad touch = faces[i].GetComponent<CalibrationTapPad>();
-                if (touch != null) touch.Tapped += () => drum.Inject(DrumKit.Notes[input], 100);
+                if (touch != null) touch.Tapped += () => drum.Inject(DrumKit.Notes[input], 100, true);
             }
             metronome = AudioChannel.Create(transform, "Metronome", AudioKind.Effects);
             metronome.loop = true;
@@ -83,6 +93,7 @@ namespace RhythmGame
             if (drum != null) { drum.Hit -= OnHit; drum.StatusChanged -= Refresh; }
             if (latency != null) latency.Changed -= Refresh;
             if (metronome != null) metronome.Stop();
+            if (cueLane != null) cueLane.gameObject.SetActive(false);
             testing = false;
         }
 
@@ -104,25 +115,35 @@ namespace RhythmGame
             log.Insert(0, hit);
             if (log.Count > LogRows) log.RemoveAt(LogRows);
             RefreshLog();
-            if (testing) TapAt(AudioSettings.dspTime);
+            if (testing && !hit.IsSimulated && hit.Input == TargetPad) TapAt(AudioSettings.dspTime);
         }
 
         // Audio-clock entry for a calibration strike; also lets tests feed exact times.
         public void TapAt(double dspTime)
         {
             if (!testing) return;
-            if (Calibration.RecordTap(dspTime) != null && Calibration.IsComplete) FinishTest();
+            double? offset = Calibration.RecordTap(dspTime);
+            if (!offset.HasValue) return;
+            lastTiming = offset.Value.ToString("+0;-0;0") + " ms";
+            if (Calibration.IsComplete) FinishTest();
             else RefreshPrompt();
         }
 
         public void StartTest()
         {
-            if (!drum.IsConnected) { Refresh(); return; }
-            if (clickClip == null) clickClip = CreateClickClip(LatencyCalibration.DefaultIntervalSeconds);
+            if (testing || !drum.IsConnected) { Refresh(); return; }
+            if (clickClip == null) clickClip = CreateClickClip(CueInterval / 2);
             metronome.Stop();
             metronome.clip = clickClip;
             double start = AudioSettings.dspTime + .5;
-            Calibration = new LatencyCalibration(start);
+            Calibration = new LatencyCalibration(start, CueInterval, warmupBeats: 2,
+                earlyWindowMs: -PlayerSettings.MinPadOffsetMs);
+            bluetoothAtStart = latency.UsesBluetooth;
+            connectionAtStart = drum.Connection;
+            deviceAtStart = drum.DeviceName;
+            lastTiming = "";
+            if (cueLane == null) CreateCueLane();
+            cueLane.gameObject.SetActive(true);
             metronome.PlayScheduled(start);
             testing = wasWarmingUp = true;
             result = "";
@@ -134,16 +155,17 @@ namespace RhythmGame
             if (!testing) return;
             testing = false;
             metronome.Stop();
-            if (!Calibration.HasResult) result = Strings.T("pad.not_enough");
+            cueLane.gameObject.SetActive(false);
+            if (!Calibration.IsComplete) result = Strings.T("pad.not_enough");
+            else if (Calibration.IsUnstable) result = Strings.T("pad.unstable");
             else
             {
                 double measured = Math.Max(PlayerSettings.MinPadOffsetMs, Math.Min(PlayerSettings.MaxPadOffsetMs, Calibration.MedianMs));
                 try
                 {
-                    data.SetPadOffset(latency.UsesBluetooth, measured);
+                    data.SetPadOffset(bluetoothAtStart, measured);
                     latency.Refresh();
                     result = Strings.T("pad.done") + Math.Round(measured).ToString("0") + " ms · " + Strings.T("pad.spread") + Calibration.SpreadMs.ToString("0") + " ms";
-                    if (Calibration.IsUnstable) result += "\n" + Strings.T("pad.unstable");
                 }
                 catch (Exception e)
                 {
@@ -157,6 +179,12 @@ namespace RhythmGame
         private void Refresh()
         {
             if (data == null) return;
+            if (testing && (drum.Connection != connectionAtStart || drum.DeviceName != deviceAtStart ||
+                latency.UsesBluetooth != bluetoothAtStart))
+            {
+                FinishTest();
+                return;
+            }
             title.text = Strings.T("pad.title");
             SetLabel(closeButton, Strings.T("settings.close"));
             SetLabel(scanButton, Strings.T(drum.Scanning ? "pad.scanning_short" : "pad.scan"));
@@ -185,9 +213,8 @@ namespace RhythmGame
         private void RefreshPrompt()
         {
             if (!testing) { promptText.text = result; return; }
-            promptText.text = metronome.volume < .05f ? Strings.T("pad.muted") :
-                Calibration.IsWarmingUp(AudioSettings.dspTime) ? Strings.T("pad.listen") :
-                Strings.T("pad.hit_on_beat") + Calibration.TapCount + " / " + Calibration.TargetTaps;
+            promptText.text = wasWarmingUp && Calibration.TapCount == 0 ? Strings.T("pad.listen") :
+                Strings.T("pad.hit_on_beat") + Calibration.TapCount + " / " + Calibration.TargetTaps + "\n" + lastTiming;
         }
 
         private void RefreshLog()
@@ -224,7 +251,7 @@ namespace RhythmGame
             {
                 if (keyboard.escapeKey.wasPressedThisFrame) { if (testing) FinishTest(); else Close(); }
                 for (int i = 0; i < Keys.Length; i++)
-                    if (keyboard[Keys[i]].wasPressedThisFrame) drum.Inject(DrumKit.Notes[i], 100);
+                    if (keyboard[Keys[i]].wasPressedThisFrame) drum.Inject(DrumKit.Notes[i], 100, true);
             }
             for (int i = 0; i < faces.Length; i++)
             {
@@ -232,13 +259,50 @@ namespace RhythmGame
                 faces[i].color = lit ? Colour(i) : DrumKit.IsPedal(i) ? PedalIdle : Idle;
                 if (faceLabels[i] != null) faceLabels[i].color = lit ? Palette.Ink : Palette.Panel;
             }
-            if (testing && Calibration.IsWarmingUp(AudioSettings.dspTime) != wasWarmingUp) { wasWarmingUp = !wasWarmingUp; RefreshPrompt(); }
+            if (!testing) return;
+            double now = AudioSettings.dspTime;
+            if (now > Calibration.EndTime) { FinishTest(); return; }
+            if (wasWarmingUp && !Calibration.IsWarmingUp(now)) { wasWarmingUp = false; RefreshPrompt(); }
+            RenderCues(now);
         }
+
+        private void CreateCueLane()
+        {
+            cueLane = new GameObject("CalibrationLane", typeof(RectTransform)).GetComponent<RectTransform>();
+            cueLane.SetParent(faces[TargetPad].transform, false);
+            for (int i = 0; i < arrows.Length; i++)
+            {
+                Image arrow = new GameObject("Cue" + (i + 1), typeof(RectTransform)).AddComponent<Image>();
+                arrow.transform.SetParent(cueLane, false);
+                arrow.raycastTarget = false;
+                arrow.sprite = cueArrow;
+                arrow.rectTransform.sizeDelta = Vector2.one * 36;
+                arrow.rectTransform.localRotation = Quaternion.Euler(0, 0, -90);
+                arrow.enabled = false;
+                arrows[i] = arrow;
+            }
+        }
+
+        private void RenderCues(double now)
+        {
+            for (int i = 0; i < arrows.Length; i++)
+            {
+                double lead = Calibration.CueTime(i) - now;
+                Image arrow = arrows[i];
+                arrow.enabled = !Calibration.WasHit(i) && lead <= GameController.ApproachSeconds && lead >= -ArrowLanes.LateFadeSeconds;
+                if (!arrow.enabled) continue;
+                float distance = Mathf.Clamp01((float)(lead / GameController.ApproachSeconds));
+                arrow.rectTransform.anchoredPosition = ArrowLanes.Directions[TargetPad] * (LaneLength * distance);
+                arrow.color = lead <= 0 ? ArrowLanes.Glow : ArrowLanes.PadColors[TargetPad];
+            }
+        }
+
+        private void OnApplicationPause(bool paused) { if (paused && testing) FinishTest(); }
 
         public void Close()
         {
             if (!IsOpen) return;
-            if (testing) { testing = false; metronome.Stop(); }
+            if (testing) { testing = false; metronome.Stop(); cueLane.gameObject.SetActive(false); }
             transition.Hide();
             if (Closed != null) Closed();
         }
